@@ -10,12 +10,6 @@ import {IBCoWPool} from 'interfaces/IBCoWPool.sol';
 import {ISettlement} from 'interfaces/ISettlement.sol';
 import {MockBCoWFactory} from 'test/manual-smock/MockBCoWFactory.sol';
 
-interface IFactory {
-  function paused() external view returns (bool);
-  function pause() external;
-  function unpause() external;
-}
-
 contract BCoWFactoryTest is Test {
   address public factoryDeployer = makeAddr('factoryDeployer');
   address public solutionSettler = makeAddr('solutionSettler');
@@ -133,4 +127,10 @@ contract BCoWFactoryTest is Test {
     assertTrue(!IFactory(address(factory)).paused(), 'Factory should not be paused after deployment');
     factory.newBPool(ERC20_NAME, ERC20_SYMBOL);
   }
+}
+
+interface IFactory {
+  function paused() external view returns (bool);
+  function pause() external;
+  function unpause() external;
 }

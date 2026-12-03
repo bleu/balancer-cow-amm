@@ -6,31 +6,8 @@ concurrency:
   group: ${{github.workflow}}-${{github.ref}}
   cancel-in-progress: true
 
-env:
-  MAINNET_RPC: ${{ secrets.MAINNET_RPC }}
-  SEPOLIA_RPC: ${{ secrets.SEPOLIA_RPC }}
-
+# Fork-based suites (`pnpm test:integration`, `pnpm test:bnb`) need archive RPCs and run locally only.
 jobs:
-  bnb-ondo-tests:
-    name: BNB Ondo token compatibility
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      FOUNDRY_LINT_LINT_ON_BUILD: 'false'
-      BNB_RPC_URL: ${{ secrets.BNB_RPC_URL || 'https://bsc-rpc.publicnode.com' }}
-    steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v3
-        with:
-          node-version: 22.x
-          cache: 'pnpm'
-      - uses: foundry-rs/foundry-toolchain@v1.2.0
-        with:
-          version: nightly
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test:bnb
-
   unit-tests:
     name: Run Unit Tests
     runs-on: ubuntu-latest
@@ -42,7 +19,7 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1.2.0
         with:
-          version: nightly
+          version: v1.4.4
 
       - name: Use Node.js
         uses: actions/setup-node@v3
@@ -60,37 +37,6 @@ jobs:
         shell: bash
         run: pnpm test:unit
 
-  integration-tests:
-    name: Run Integration Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - uses: pnpm/action-setup@v4
-
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1.2.0
-        with:
-          version: nightly
-
-      - name: Use Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: 22.x
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Precompile contracts
-        run: pnpm build
-
-      - name: Run tests
-        run: pnpm test:integration
-
-      - name: Ensure gas snapshots were updated
-        run: git diff --exit-code -- .forge-snapshots/
-
   lint:
     name: Static Analysis
     runs-on: ubuntu-latest
@@ -105,7 +51,7 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1.2.0
         with:
-          version: nightly
+          version: v1.4.4
 
       - name: Use Node.js
         uses: actions/setup-node@v3
@@ -113,10 +59,12 @@ jobs:
           node-version: 22.x
           cache: 'pnpm'
 
-      - name: Install bulloak 
-        uses: baptiste0928/cargo-install@v3
-        with:
-          crate: bulloak
+      # Prebuilt binary: building 0.8.x from source fails in svm-rs-builds; 0.9 renames tests.
+      - name: Install bulloak
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/alexfertel/bulloak/releases/download/v0.8.1/bulloak-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$HOME/.local/bin" bulloak
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

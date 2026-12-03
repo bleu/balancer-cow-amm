@@ -206,7 +206,7 @@ fork settlement tests also exercise both explicit-pair helper APIs with
 ### Economic test scope
 
 ```sh
-FOUNDRY_LINT_LINT_ON_BUILD=false forge test --match-contract BCoWDirectSwapProtectionTest -vv
+forge test --match-contract BCoWDirectSwapProtectionTest -vv
 ```
 
 These tests execute real pool swaps and measure the arbitrageur's actual token

@@ -19,6 +19,13 @@ BCoWHelperTest::tokens
 BCoWHelperTest::order
 ├── when the pool is not supported
 │   └── it should revert
+├── when the pool is supported
+│   ├── it should call tokens
+│   ├── it should query the domain separator from the pool
+│   ├── it should return a valid pool order
+│   ├── it should return a commit pre-interaction
+│   ├── it should return a transferFee post-interaction
+│   └── it should return an unsigned curator payload
 ├── when the price vector length does not match
 │   └── it should revert
 ├── when a price is zero
@@ -28,13 +35,6 @@ BCoWHelperTest::order
 ├── when amount in exceeds the maximum ratio
 │   ├── it should cap the input amount
 │   └── it should return a valid pool order
-├── when the pool is supported
-│   ├── it should call tokens
-│   ├── it should query the domain separator from the pool
-│   ├── it should return a valid pool order
-│   ├── it should return a commit pre-interaction
-│   ├── it should return a transferFee post-interaction
-│   └── it should return an unsigned curator payload
 ├── when pool has more than 2 tokens
 │   ├── it should select the pair with the greatest surplus
 │   └── it should return a valid pool order
