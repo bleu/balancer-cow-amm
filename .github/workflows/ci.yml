@@ -115,11 +115,12 @@ jobs:
           node-version: 22.x
           cache: 'pnpm'
 
-      - name: Install bulloak 
-        uses: baptiste0928/cargo-install@v3
-        with:
-          crate: bulloak
-          version: 0.8.0
+      # Prebuilt binary: building 0.8.x from source fails in svm-rs-builds; 0.9 renames tests.
+      - name: Install bulloak
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/alexfertel/bulloak/releases/download/v0.8.1/bulloak-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$HOME/.local/bin" bulloak
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
