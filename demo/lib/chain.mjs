@@ -98,6 +98,20 @@ export class Chain {
     const solverOrdersEnabled = await p
       .solverOrdersEnabled(opt)
       .catch(() => null);
+    const rebalanceState = await p.rebalance(opt).catch(() => null);
+    const rebalance =
+      rebalanceState && !rebalanceState.id.eq(0)
+        ? {
+            id: rebalanceState.id.toString(),
+            revision: rebalanceState.revision.toString(),
+            sellToken: rebalanceState.sellToken,
+            buyToken: rebalanceState.buyToken,
+            deadline: rebalanceState.deadline,
+            targets: (await p.rebalanceTargets(opt)).map((value) =>
+              value.toString()
+            ),
+          }
+        : null;
     const feeContract = new ethers.Contract(escrow, ESCROW_ABI, this.provider);
     await Promise.all(
       tokens.map(async (t) => {
@@ -138,6 +152,7 @@ export class Chain {
       feeBps,
       swapFee: swapFee.toString(),
       solverOrdersEnabled,
+      rebalance,
       maxFee: maxFee.toString(),
       epoch: epoch.toString(),
       escrow,

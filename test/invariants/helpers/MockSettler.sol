@@ -5,6 +5,8 @@ import {GPv2Authentication} from '@cowprotocol/interfaces/GPv2Authentication.sol
 import {GPv2Interaction, GPv2Trade, IERC20, ISettlement} from 'interfaces/ISettlement.sol';
 
 contract MockSettler is ISettlement {
+  mapping(bytes => uint256) public filledAmount;
+
   function authenticator() external pure returns (GPv2Authentication) {
     return GPv2Authentication(address(0));
   }

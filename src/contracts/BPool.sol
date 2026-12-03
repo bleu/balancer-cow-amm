@@ -198,7 +198,7 @@ contract BPool is BToken, BMath, IBPool {
     for (uint256 i = 0; i < tokensLength; i++) {
       address t = _tokens[i];
       uint256 bal = IERC20(t).balanceOf(address(this));
-      uint256 tokenAmountIn = bmul(ratio, bal);
+      uint256 tokenAmountIn = _liquidityAmount(bal, poolAmountOut, poolTotal, true);
       if (tokenAmountIn == 0) {
         revert BPool_InvalidTokenAmountIn();
       }
@@ -210,6 +210,7 @@ contract BPool is BToken, BMath, IBPool {
     }
     _mintPoolShare(poolAmountOut);
     _pushPoolShare(msg.sender, poolAmountOut);
+    _afterLiquidityChange();
   }
 
   /// @inheritdoc IBPool
@@ -233,7 +234,7 @@ contract BPool is BToken, BMath, IBPool {
     for (uint256 i = 0; i < tokensLength; i++) {
       address t = _tokens[i];
       uint256 bal = IERC20(t).balanceOf(address(this));
-      uint256 tokenAmountOut = bmul(ratio, bal);
+      uint256 tokenAmountOut = _liquidityAmount(bal, pAiAfterExitFee, poolTotal, false);
       if (tokenAmountOut == 0) {
         revert BPool_InvalidTokenAmountOut();
       }
@@ -243,6 +244,7 @@ contract BPool is BToken, BMath, IBPool {
       emit LOG_EXIT(msg.sender, t, tokenAmountOut);
       _pushUnderlying(t, msg.sender, tokenAmountOut);
     }
+    _afterLiquidityChange();
   }
 
   /// @inheritdoc IBPool
@@ -253,6 +255,7 @@ contract BPool is BToken, BMath, IBPool {
     uint256 minAmountOut,
     uint256 maxPrice
   ) external _logs_ _lock_ _finalized_ returns (uint256 tokenAmountOut, uint256 spotPriceAfter) {
+    _beforeSwap();
     if (!_records[tokenIn].bound) {
       revert BPool_TokenNotBound();
     }
@@ -310,6 +313,7 @@ contract BPool is BToken, BMath, IBPool {
     uint256 tokenAmountOut,
     uint256 maxPrice
   ) external _logs_ _lock_ _finalized_ returns (uint256 tokenAmountIn, uint256 spotPriceAfter) {
+    _beforeSwap();
     if (!_records[tokenIn].bound) {
       revert BPool_TokenNotBound();
     }
@@ -518,6 +522,30 @@ contract BPool is BToken, BMath, IBPool {
     uint256 amount
   ) internal virtual {
     IERC20(token).safeTransfer(to, amount);
+  }
+
+  /// @notice Extension gate before a direct swap.
+  // solhint-disable-next-line no-empty-blocks
+  function _beforeSwap() internal view virtual {}
+
+  /// @notice Extension accounting after a proportional join or exit under the mutex.
+  // solhint-disable-next-line no-empty-blocks
+  function _afterLiquidityChange() internal virtual {}
+
+  /// @notice Calculates the reserve amount for a proportional liquidity operation.
+  /// @param balance Current token reserve.
+  /// @param shares Shares minted or burned.
+  /// @param supply Supply before the operation.
+  /// @param joining Whether shares are minted.
+  /// @return Raw reserve amount.
+  function _liquidityAmount(
+    uint256 balance,
+    uint256 shares,
+    uint256 supply,
+    bool joining
+  ) internal view virtual returns (uint256) {
+    joining;
+    return bmul(bdiv(shares, supply), balance);
   }
 
   /**

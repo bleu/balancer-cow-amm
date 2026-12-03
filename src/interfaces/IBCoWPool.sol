@@ -3,10 +3,11 @@ pragma solidity 0.8.25;
 
 import {GPv2Order} from '@cowprotocol/libraries/GPv2Order.sol';
 import {IERC1271} from '@openzeppelin/contracts/interfaces/IERC1271.sol';
+import {IBCoWRebalance} from 'interfaces/IBCoWRebalance.sol';
 import {IBPool} from 'interfaces/IBPool.sol';
 import {ISettlement} from 'interfaces/ISettlement.sol';
 
-interface IBCoWPool is IERC1271, IBPool {
+interface IBCoWPool is IERC1271, IBPool, IBCoWRebalance {
   /// @notice The creator replaced the authorized signer.
   /// @param oldCurator Previous signer.
   /// @param newCurator New signer.

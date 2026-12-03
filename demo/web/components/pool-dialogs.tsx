@@ -613,7 +613,8 @@ export function LiquidityForm({
       const amounts = liquidityAmounts(
         s.tokens.map((t) => BigInt(t.balance)),
         shares,
-        BigInt(s.supply)
+        BigInt(s.supply),
+        s.rebalance ? (deposit ? "up" : "down") : "nearest"
       );
       const bounds = amounts.map((a) =>
         deposit
@@ -904,6 +905,87 @@ export function SolverPolicyForm({
         }
       >
         {enabled ? "Enable" : "Disable"} solver orders
+      </button>
+    </>
+  );
+}
+
+export function RebalanceRecoveryForm({
+  pool,
+  ensure,
+  complete,
+}: Pick<Shared, "ensure" | "complete"> & { pool: PoolSnapshot }) {
+  const { busy, run, progress } = useTools();
+  const expired = Boolean(
+    pool.rebalance && pool.timestamp > pool.rebalance.deadline
+  );
+  return (
+    <>
+      <p className="note">
+        {pool.rebalance
+          ? "Anyone can complete the rebalance once both reserve targets are met. Unfilled proposals also require fresh oracle validation."
+          : "This rebalance is no longer pending."}{" "}
+        Cancellation requires expiry and restoration of the original holdings
+        per share.
+      </p>
+      {pool.rebalance && (
+        <ul className="my-4">
+          {[pool.rebalance.sellToken, pool.rebalance.buyToken].map(
+            (address, i) => {
+              const token = pool.tokens.find(
+                (t) => t.address.toLowerCase() === address.toLowerCase()
+              );
+              return (
+                <li key={address}>
+                  Minimum {token?.symbol ?? "token"}:{" "}
+                  {token
+                    ? decimal(pool.rebalance!.targets[i], token.decimals, 8)
+                    : pool.rebalance!.targets[i]}
+                </li>
+              );
+            }
+          )}
+        </ul>
+      )}
+      <button
+        className="button primary mt-4"
+        disabled={busy || !pool.rebalance}
+        onClick={() =>
+          run(async () => {
+            const wallet = await ensure();
+            await wallet.send(
+              pool.address,
+              poolAbi,
+              "endRebalance",
+              [],
+              "Complete rebalance",
+              progress
+            );
+            await complete();
+          })
+        }
+      >
+        Complete rebalance
+      </button>
+      <button
+        className="button secondary mt-4 ml-3"
+        disabled={busy || !expired}
+        onClick={() =>
+          run(async () => {
+            const wallet = await ensure();
+            await wallet.send(
+              pool.address,
+              poolAbi,
+              "cancelRebalance",
+              [],
+              "Cancel restored rebalance",
+              progress
+            );
+            await complete();
+          })
+        }
+      >
+        Cancel restored rebalance
       </button>
     </>
   );

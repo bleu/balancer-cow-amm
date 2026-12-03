@@ -65,3 +65,8 @@ Validation on November 25, 2026 (Foundry 1.4.4, solc 0.8.25, default optimizer s
 - Solidity formatting, Solhint and NatSpec checks pass. Generated tracked smocks match regeneration. Bulloak 0.9.2 checks the updated standing-order tree, but its full legacy-tree check reports pre-existing test-name mismatches (reproduced from the original branch). Build validation sets `FOUNDRY_LINT_LINT_ON_BUILD=false`, consistent with the local scripts, because the repository's newer Forge lint reports existing unsafe-cast warnings with warnings denied.
 
 A live order-book HTTP acceptance test and production deployment remain outside this local validation. No live pool or order was created.
+
+
+## Pairwise weight rebalancing
+
+New pools can opt into a reviewed pricing policy before finalization. Rebalancing uses separate canonical `startRebalance` / `endRebalance` hooks and no curve-surplus fee. Ordinary trading pauses until target reserves are reached; proportional joins/exits remain available between transactions. See [pairwise rebalancing](pairwise-weight-rebalance.md) for signing, target scaling, expiry recovery, policy defaults and CLI commands. Ordinary signatures for this version include the current configuration revision; use the updated shared signing helper. Older deployed pools retain their legacy signing type and fixed weights.

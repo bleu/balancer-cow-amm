@@ -19,6 +19,14 @@ contract BCoWFactoryRequestsTest is Test {
     factory = new BCoWFactory(settler, address(0x1234), address(this));
   }
 
+  function test_ProductionContractsFitDeploymentLimits() public {
+    BCoWPool pool = BCoWPool(address(factory.newBPool('Size check', 'SIZE')));
+    assertLe(address(pool).code.length, 24_576, 'pool runtime exceeds EIP-170');
+    assertLe(address(factory).code.length, 24_576, 'factory runtime exceeds EIP-170');
+    assertLe(type(BCoWPool).creationCode.length + 512, 49_152, 'pool initcode exceeds EIP-3860');
+    assertLe(type(BCoWFactory).creationCode.length + 96, 49_152, 'factory initcode exceeds EIP-3860');
+  }
+
   function test_RequestRecoveryAndOwnership() public {
     bytes32 id = keccak256('browser request');
     address creator = address(0xa11ce);

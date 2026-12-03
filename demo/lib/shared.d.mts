@@ -73,7 +73,8 @@ export function decimal(
 export function liquidityAmounts(
   reserves: bigint[],
   shares: bigint,
-  supply: bigint
+  supply: bigint,
+  rounding?: "nearest" | "up" | "down"
 ): bigint[];
 export function portfolio<
   T extends {

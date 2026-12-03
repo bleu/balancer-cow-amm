@@ -37,6 +37,9 @@ jobs:
         shell: bash
         run: pnpm test:unit
 
+      - name: Run pairwise rebalance settlement tests
+        run: pnpm test:rebalance
+
   lint:
     name: Static Analysis
     runs-on: ubuntu-latest

@@ -170,3 +170,14 @@ test("An unpriced custom pool is skipped without blocking another enrolled pool"
   assert.equal(f.worker.status.pools[unpriced].state, "skipped");
   assert.match(f.worker.status.pools[unpriced].reason, /Missing price/);
 });
+
+test("A pending weight rebalance prevents ordinary curator signing", async () => {
+  const f = fixture();
+  const snapshot = await f.chain.snapshot();
+  snapshot.rebalance = { id: "1" };
+  await assert.rejects(
+    f.worker.canSign(f.config.curatedPools[0].address, snapshot, {}),
+    /pending weight rebalance/
+  );
+  assert.equal(f.posts, 0);
+});
