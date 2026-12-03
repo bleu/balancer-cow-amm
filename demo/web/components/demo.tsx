@@ -197,7 +197,11 @@ export function Demo({ config }: { config: DemoConfig }) {
       title = "Complete weight rebalance";
       dialog = (
         <RebalanceRecoveryForm
-          pool={modal.pool}
+          pool={
+            pool.data?.address.toLowerCase() === modal.pool.address.toLowerCase()
+              ? pool.data
+              : modal.pool
+          }
           ensure={wallet.ensure}
           complete={complete}
         />

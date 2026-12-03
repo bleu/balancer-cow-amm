@@ -169,11 +169,18 @@ export function decimal(raw, decimals = 18, places = 6) {
 }
 export const bmul = (a, b) => (a * b + BONE / 2n) / BONE;
 export const bdiv = (a, b) => (a * BONE + b / 2n) / b;
-export function liquidityAmounts(reserves, shares, supply) {
+export function liquidityAmounts(reserves, shares, supply, rounding = "nearest") {
   if (shares <= 0n || supply <= 0n)
     throw Error("Amount and LP supply must be positive");
   const ratio = bdiv(shares, supply);
-  const amounts = reserves.map((r) => bmul(r, ratio));
+  if (ratio === 0n) throw Error("Amount rounds to zero for the pool ratio");
+  const amounts = reserves.map((r) =>
+    rounding === "up"
+      ? (r * shares + supply - 1n) / supply
+      : rounding === "down"
+      ? (r * shares) / supply
+      : bmul(r, ratio)
+  );
   if (amounts.some((x) => x === 0n))
     throw Error("Amount rounds to zero for a constituent");
   return amounts;

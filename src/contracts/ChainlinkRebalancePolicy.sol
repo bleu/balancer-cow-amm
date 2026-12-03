@@ -22,7 +22,7 @@ interface IRebalancePriceFeed {
     returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);
 }
 
-/// @notice Immutable feed configuration: zero oracle-valued loss and 1 bp target allocation tolerance.
+/// @notice Immutable feed configuration: zero oracle-valued loss and less than 2 bp target allocation deviation.
 /// @dev All feeds must use the same quote currency. Deploy only with vetted feeds;
 /// sequencer-affected networks require an external sequencer-aware feed adapter.
 contract ChainlinkRebalancePolicy is IRebalancePolicy {
@@ -74,6 +74,8 @@ contract ChainlinkRebalancePolicy is IRebalancePolicy {
     uint256 original = _value(tokens[0], balances[0], sellPrice) + _value(tokens[1], balances[1], buyPrice);
     uint256 sellValue = _value(tokens[0], targets[0], sellPrice);
     uint256 total = sellValue + _value(tokens[1], targets[1], buyPrice);
+    // Comparing floored basis-point allocations within one permits actual
+    // allocation deviation of less than two basis points.
     uint256 allocation = Math.mulDiv(sellValue, 10_000, total);
     uint256 targetAllocation = Math.mulDiv(weights[0], 10_000, weights[0] + weights[1]);
     if (

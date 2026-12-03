@@ -613,7 +613,8 @@ export function LiquidityForm({
       const amounts = liquidityAmounts(
         s.tokens.map((t) => BigInt(t.balance)),
         shares,
-        BigInt(s.supply)
+        BigInt(s.supply),
+        s.rebalance ? (deposit ? "up" : "down") : "nearest"
       );
       const bounds = amounts.map((a) =>
         deposit
@@ -921,7 +922,9 @@ export function RebalanceRecoveryForm({
   return (
     <>
       <p className="note">
-        Anyone can complete the rebalance once both reserve targets are met.
+        {pool.rebalance
+          ? "Anyone can complete the rebalance once both reserve targets are met. Unfilled proposals also require fresh oracle validation."
+          : "This rebalance is no longer pending."}{" "}
         Cancellation requires expiry and restoration of the original holdings
         per share.
       </p>
@@ -946,7 +949,7 @@ export function RebalanceRecoveryForm({
       )}
       <button
         className="button primary mt-4"
-        disabled={busy}
+        disabled={busy || !pool.rebalance}
         onClick={() =>
           run(async () => {
             const wallet = await ensure();

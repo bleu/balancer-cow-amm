@@ -56,6 +56,25 @@ test("Quote sizes and proportional amounts preserve raw decimal units", () => {
   assert.equal(units("0.10", 8), 10000000n);
   assert.throws(() => units("1e4"), /decimal/);
 });
+test("Pending liquidity previews use conservative raw-unit rounding", () => {
+  const reserves = [1000000n, 2000000n];
+  const shares = units("0.000149", 18);
+  const supply = 100n * BONE;
+  assert.deepEqual(liquidityAmounts(reserves, shares, supply), [1n, 3n]);
+  assert.deepEqual(liquidityAmounts(reserves, shares, supply, "up"), [2n, 3n]);
+  assert.deepEqual(liquidityAmounts(reserves, shares, supply, "down"), [1n, 2n]);
+  // Pending joins still reject a zero pool ratio, even if ceil would charge one unit.
+  assert.throws(() => liquidityAmounts(reserves, 1n, supply, "up"), /rounds/);
+  assert.throws(
+    () => liquidityAmounts([1n, 2n], BONE, supply, "down"),
+    /rounds/
+  );
+  for (const rounding of ["nearest", "up", "down"])
+    assert.deepEqual(
+      liquidityAmounts(reserves, BONE, supply, rounding),
+      [10000n, 20000n]
+    );
+});
 test("Whitelisted entries win over local entries without publishing other local pools", () => {
   const address = ASSETS[0].address;
   const local = [
