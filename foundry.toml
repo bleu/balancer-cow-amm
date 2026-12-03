@@ -21,7 +21,11 @@ fs_permissions = [{ access = "read-write", path = ".forge-snapshots/"}]
 # 5574, 3860: bytecode size limit, so far only caused by test contracts
 # 1878: Some imports don't have the license identifier
 ignored_error_codes = [2018, 2394, 5574, 3860, 1878]
-deny_warnings = true
+deny = "warnings"
+
+# Run `forge lint` on demand: with warnings denied, lints during builds would fail them.
+[lint]
+lint_on_build = false
 
 [profile.optimized]
 via_ir = true

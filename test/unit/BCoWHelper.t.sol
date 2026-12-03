@@ -140,7 +140,7 @@ contract BCoWHelperTest is Test, BMath {
     bCoWHelper.tokens(address(pool));
   }
 
-  function test_TokensWhen_PoolHasMoreThan2Tokens() external {
+  function test_TokensWhenPoolHasMoreThan2Tokens() external {
     address[] memory poolTokens = new address[](3);
     poolTokens[0] = makeAddr('token0');
     poolTokens[1] = makeAddr('token1');
@@ -152,7 +152,7 @@ contract BCoWHelperTest is Test, BMath {
     assertEq(returned, poolTokens);
   }
 
-  function test_TokensRevertWhen_PoolHasMoreThanMaxTokens() external {
+  function test_TokensRevertWhen_PoolHasMoreThanTheMaximumTokens() external {
     address[] memory invalidTokens = new address[](MAX_BOUND_TOKENS + 1);
     pool.set__tokens(invalidTokens);
     BCoWHelper bCoWHelper = new BCoWHelper(address(factory));
@@ -241,7 +241,7 @@ contract BCoWHelperTest is Test, BMath {
     helper.order(address(pool), prices);
   }
 
-  function test_OrderWhen_AmountInExceedsMaxRatio() external {
+  function test_OrderWhenAmountInExceedsTheMaximumRatio() external {
     uint256 balance = 100e18;
     vm.mockCall(tokens[0], abi.encodePacked(IERC20.balanceOf.selector), abi.encode(balance));
     vm.mockCall(tokens[1], abi.encodePacked(IERC20.balanceOf.selector), abi.encode(balance));
@@ -258,7 +258,7 @@ contract BCoWHelperTest is Test, BMath {
     pool.verify(order_);
   }
 
-  function test_OrderWhen_PoolHasMoreThan2Tokens() external {
+  function test_OrderWhenPoolHasMoreThan2Tokens() external {
     address[] memory poolTokens = new address[](3);
     poolTokens[0] = makeAddr('token0');
     poolTokens[1] = makeAddr('token1');
