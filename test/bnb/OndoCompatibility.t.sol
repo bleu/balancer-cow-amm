@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {SevenAssetSettlementChecks} from '../integration/SevenAssetCoWSettlement.t.sol';
 import {HooksTrampoline} from '../vendor/HooksTrampoline.sol';
 import {GPv2AllowListAuthentication} from '@cowprotocol/GPv2AllowListAuthentication.sol';
@@ -33,7 +35,8 @@ contract OndoBnbCompatibilityTest is SevenAssetSettlementChecks {
     vm.prank(auth.manager());
     auth.addSolver(solver);
     trader = vm.addr(TRADER_KEY);
-    BCoWFactory factory = new BCoWFactory(address(settlement), address(trampoline), address(this));
+    BCoWFactory factory =
+      new BCoWFactory(address(settlement), address(trampoline), address(this), address(new BCoWRebalanceModule()));
     helper = new BCoWHelper(address(factory));
     pool = BCoWPool(address(factory.newBPool('Ondo MAG7', 'M7', vm.addr(CURATOR_KEY), 180, 100)));
     address[7] memory assets = [

@@ -37,36 +37,52 @@ export class Chain {
       finalized ? "getFinalTokens" : "getCurrentTokens"
     ](opt);
     const preset = c.assets;
-    const tokens = await Promise.all(
-      addresses.map(async (a) => {
-        const token = new ethers.Contract(a, TOKEN_ABI, this.provider);
-        const fallback = preset.find((x) => lower(x.address) === lower(a));
-        const [balance, denorm, decimals, symbol, name] = await Promise.all([
-          p.getBalance(a, opt),
-          p.getDenormalizedWeight(a, opt),
-          token.decimals(opt),
-          token.symbol(opt).catch(() => fallback?.symbol ?? "TOKEN"),
-          token.name(opt).catch(() => fallback?.name ?? "Unknown token"),
+    const readToken = async (a, active = true) => {
+      const token = new ethers.Contract(a, TOKEN_ABI, this.provider);
+      const fallback = preset.find((x) => lower(x.address) === lower(a));
+      const [balance, denorm, decimals, symbol, name] = await Promise.all([
+        token.balanceOf(address, opt),
+        active ? p.getDenormalizedWeight(a, opt) : Promise.resolve(0),
+        token.decimals(opt),
+        token.symbol(opt).catch(() => fallback?.symbol ?? "TOKEN"),
+        token.name(opt).catch(() => fallback?.name ?? "Unknown token"),
+      ]);
+      const item = {
+        address: a,
+        balance: balance.toString(),
+        denorm: denorm.toString(),
+        decimals,
+        symbol,
+        name,
+      };
+      if (wallet) {
+        const [bal, allowance] = await Promise.all([
+          token.balanceOf(wallet, opt),
+          token.allowance(wallet, address, opt),
         ]);
-        const item = {
-          address: a,
-          balance: balance.toString(),
-          denorm: denorm.toString(),
-          decimals,
-          symbol,
-          name,
-        };
-        if (wallet) {
-          const [bal, allowance] = await Promise.all([
-            token.balanceOf(wallet, opt),
-            token.allowance(wallet, address, opt),
-          ]);
-          item.walletBalance = bal.toString();
-          item.allowance = allowance.toString();
-        }
-        return item;
-      })
+        item.walletBalance = bal.toString();
+        item.allowance = allowance.toString();
+      }
+      return item;
+    };
+    const tokens = await Promise.all(addresses.map((a) => readToken(a)));
+    const rebalanceVersion = await p
+      .REBALANCE_VERSION(opt)
+      .then(Number)
+      .catch(() => 0);
+    const liquidityAddresses =
+      rebalanceVersion >= 2 ? await p.getLiquidityTokens(opt) : addresses;
+    const liquidityTokens = await Promise.all(
+      liquidityAddresses.map(
+        (a) =>
+          tokens.find((t) => lower(t.address) === lower(a)) ??
+          readToken(a, false)
+      )
     );
+    const liquidityIdentity =
+      rebalanceVersion >= 2 ? await p.liquidityIdentity(opt) : null;
+    const tokenPolicy = rebalanceVersion >= 2 ? await p.tokenPolicy(opt) : null;
+
     const [
       name,
       symbol,
@@ -104,6 +120,12 @@ export class Chain {
         ? {
             id: rebalanceState.id.toString(),
             revision: rebalanceState.revision.toString(),
+            kind:
+              rebalanceVersion >= 2 ? Number(await p.rebalanceKind(opt)) : 0,
+            reference:
+              rebalanceVersion >= 2
+                ? (await p.rebalanceReference(opt)).map(String)
+                : null,
             sellToken: rebalanceState.sellToken,
             buyToken: rebalanceState.buyToken,
             deadline: rebalanceState.deadline,
@@ -144,6 +166,10 @@ export class Chain {
       symbol,
       finalized,
       tokens,
+      liquidityTokens,
+      liquidityIdentity,
+      rebalanceVersion,
+      tokenPolicy,
       supply: supply.toString(),
       curator,
       creator,

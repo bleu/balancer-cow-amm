@@ -78,11 +78,19 @@ export const FACTORY_ABI = [
 ];
 export const POOL_ABI = [
   "function configuration() view returns(uint256)",
-  "function rebalancePolicy() view returns(address)",
-  "function setRebalancePolicy(address)",
+  "function REBALANCE_VERSION() view returns(uint256)",
+  "function tokenPolicy() view returns(address)",
+  "function setTokenPolicy(address)",
+  "function rebalanceKind() view returns(uint8)",
+  "function rebalanceReference() view returns(uint256 sellBalance,uint256 buyBalance,uint256 sellWeight,uint256 buyWeight,uint256 numerator,uint256 denominator)",
+  "function rebalanceQuote(uint256) view returns(uint256)",
+  "function getLiquidityTokens() view returns(address[])",
+  "function liquidityIdentity() view returns(bytes32)",
+  "function joinPoolWithIdentity(uint256,uint256[],bytes32)",
+  "function exitPoolWithIdentity(uint256,uint256[],bytes32)",
   "function rebalance() view returns(uint256 id,uint256 revision,address sellToken,address buyToken,uint256 sellTarget,uint256 buyTarget,uint256 supply,uint256 sellWeight,uint256 buyWeight,uint32 deadline)",
   "function rebalanceTargets() view returns(uint256 sellMinimum,uint256 buyMinimum)",
-  "function proposeRebalance(address,address,uint256[2],uint256,uint32)",
+  "function proposeRebalance((uint8 kind,address sellToken,address buyToken,uint256 sellWeightAfter,uint256 initialPriceNumerator,uint256 initialPriceDenominator,uint32 deadline))",
   "function endRebalance()",
   "function cancelRebalance()",
   "function rebalanceAppData((address sellToken,address buyToken,address receiver,uint256 sellAmount,uint256 buyAmount,uint32 validTo,bytes32 appData,uint256 feeAmount,bytes32 kind,bool partiallyFillable,bytes32 sellTokenBalance,bytes32 buyTokenBalance),uint256,uint256,uint256,bytes) view returns(bytes)",
@@ -169,7 +177,13 @@ export function decimal(raw, decimals = 18, places = 6) {
 }
 export const bmul = (a, b) => (a * b + BONE / 2n) / BONE;
 export const bdiv = (a, b) => (a * BONE + b / 2n) / b;
-export function liquidityAmounts(reserves, shares, supply, rounding = "nearest") {
+export function liquidityAmounts(
+  reserves,
+  shares,
+  supply,
+  rounding = "nearest",
+  allowZero = false
+) {
   if (shares <= 0n || supply <= 0n)
     throw Error("Amount and LP supply must be positive");
   const ratio = bdiv(shares, supply);
@@ -181,7 +195,7 @@ export function liquidityAmounts(reserves, shares, supply, rounding = "nearest")
       ? (r * shares) / supply
       : bmul(r, ratio)
   );
-  if (amounts.some((x) => x === 0n))
+  if (!allowZero && amounts.some((x) => x === 0n))
     throw Error("Amount rounds to zero for a constituent");
   return amounts;
 }
@@ -247,4 +261,18 @@ export function mergeCatalog(whitelisted, local, chainId) {
       entries.set(lower(entry.address), entry);
   }
   return [...entries.values()];
+}
+
+// Human buy tokens per sell token to an exact reduced raw-unit ratio.
+export function initialPriceRatio(value, sellDecimals, buyDecimals) {
+  let numerator = units(value, 18) * 10n ** BigInt(buyDecimals);
+  let denominator = 10n ** BigInt(18 + sellDecimals);
+  if (numerator === 0n) throw Error("Initial price must be positive");
+  const gcd = (a, b) => (b === 0n ? a : gcd(b, a % b));
+  const common = gcd(numerator, denominator);
+  numerator /= common;
+  denominator /= common;
+  if (numerator >= 2n ** 256n || denominator >= 2n ** 256n)
+    throw Error("Initial price ratio exceeds uint256");
+  return [numerator, denominator];
 }

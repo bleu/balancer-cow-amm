@@ -70,6 +70,10 @@ export interface PoolSnapshot {
   symbol: string;
   finalized: boolean;
   tokens: PoolToken[];
+  liquidityTokens?: PoolToken[];
+  liquidityIdentity?: Hex | null;
+  rebalanceVersion?: number;
+  tokenPolicy?: Address | null;
   supply: string;
   curator: Address;
   creator: Address;
@@ -81,6 +85,8 @@ export interface PoolSnapshot {
   rebalance?: {
     id: string;
     revision: string;
+    kind?: number;
+    reference?: string[] | null;
     sellToken: string;
     buyToken: string;
     deadline: number;

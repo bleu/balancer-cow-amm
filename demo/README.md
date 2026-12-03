@@ -130,8 +130,12 @@ Local deployment gas snapshots were refreshed: factory creation 7,474,110 gas an
 
 ## Creator trading options
 
-A version-2 factory (`POOL_SETTINGS_VERSION() == 2`) supports selecting a fixed public swap fee and initial solver opt-in during creation. The fee percentage field defaults to 99.9999%; any supported lower fee permits regular public trading. It is immutable from deployment, and the creation flow no longer sends a fee-setting transaction for new pools. The creator can toggle solver access from pool settings, independently of the curator address and fees. New settings are stored in the browser draft for setup recovery.
+Factories reporting `POOL_SETTINGS_VERSION() >= 2` support selecting a fixed public swap fee and initial solver opt-in during creation. The fee percentage field defaults to 99.9999%; any supported lower fee permits regular public trading. It is immutable from deployment, and the creation flow no longer sends a fee-setting transaction for new pools. The creator can toggle solver access from pool settings, independently of the curator address and fees. New settings are stored in the browser draft for setup recovery.
 
 Solver access uses the current CoW authenticator and `tx.origin`, as specified in [the contract design](../docs/creator-trading-options.md); contract-based solvers with a non-whitelisted origin are excluded. The curator accepts low-public-fee MAG7 pools and keeps the existing CoW curve/fee rules. Actual trades can invalidate outstanding quotes, which must still pass verification at execution.
 
 The already deployed Base factory is not upgraded. Protective curator-only creation remains supported there, but custom options require deploying/configuring the new factory; the UI rejects unsupported options before submitting a transaction. No production deployment or live order was submitted by this revision. Seven-asset deposits/withdrawals and their signatures/approvals are unchanged.
+
+### Token membership rebalancing
+
+Version-3 factories use a fixed `BCoWRebalanceModule` deployed before the factory. The deployment helper requires `REBALANCE_MODULE` with that deployed address. New pools expose `REBALANCE_VERSION() == 2`, offer pairwise add/remove/reweight proposals, and use curator pricing for additions without feed configuration. Pending liquidity previews include the incoming asset and submit the pool configuration identity. See [implementation and operator commands](../docs/token-membership-rebalance-design.md).

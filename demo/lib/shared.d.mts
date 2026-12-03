@@ -13,6 +13,23 @@ export const FACTORY_ABI: readonly [
   "function HOOKS_TRAMPOLINE() view returns(address)"
 ];
 export const POOL_ABI: readonly [
+  "function configuration() view returns(uint256)",
+  "function REBALANCE_VERSION() view returns(uint256)",
+  "function tokenPolicy() view returns(address)",
+  "function setTokenPolicy(address)",
+  "function rebalanceKind() view returns(uint8)",
+  "function rebalanceReference() view returns(uint256 sellBalance,uint256 buyBalance,uint256 sellWeight,uint256 buyWeight,uint256 numerator,uint256 denominator)",
+  "function rebalanceQuote(uint256) view returns(uint256)",
+  "function getLiquidityTokens() view returns(address[])",
+  "function liquidityIdentity() view returns(bytes32)",
+  "function joinPoolWithIdentity(uint256,uint256[],bytes32)",
+  "function exitPoolWithIdentity(uint256,uint256[],bytes32)",
+  "function rebalance() view returns(uint256 id,uint256 revision,address sellToken,address buyToken,uint256 sellTarget,uint256 buyTarget,uint256 supply,uint256 sellWeight,uint256 buyWeight,uint32 deadline)",
+  "function rebalanceTargets() view returns(uint256 sellMinimum,uint256 buyMinimum)",
+  "function proposeRebalance((uint8 kind,address sellToken,address buyToken,uint256 sellWeightAfter,uint256 initialPriceNumerator,uint256 initialPriceDenominator,uint32 deadline))",
+  "function endRebalance()",
+  "function cancelRebalance()",
+  "function rebalanceAppData((address sellToken,address buyToken,address receiver,uint256 sellAmount,uint256 buyAmount,uint32 validTo,bytes32 appData,uint256 feeAmount,bytes32 kind,bool partiallyFillable,bytes32 sellTokenBalance,bytes32 buyTokenBalance),uint256,uint256,uint256,bytes) view returns(bytes)",
   "function solverOrdersEnabled() view returns(bool)",
   "function setSolverOrdersEnabled(bool)",
   "function name() view returns(string)",
@@ -74,7 +91,8 @@ export function liquidityAmounts(
   reserves: bigint[],
   shares: bigint,
   supply: bigint,
-  rounding?: "nearest" | "up" | "down"
+  rounding?: "nearest" | "up" | "down",
+  allowZero?: boolean
 ): bigint[];
 export function portfolio<
   T extends {
@@ -95,3 +113,9 @@ export function mergeCatalog(
   local: SavedPool[],
   chainId: number
 ): PoolEntry[];
+
+export function initialPriceRatio(
+  value: string,
+  sellDecimals: number,
+  buyDecimals: number
+): [bigint, bigint];

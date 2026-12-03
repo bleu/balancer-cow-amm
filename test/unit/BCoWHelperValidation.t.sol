@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {ICOWAMMPoolHelper} from '@cow-amm/interfaces/ICOWAMMPoolHelper.sol';
 import {GPv2Interaction} from '@cowprotocol/libraries/GPv2Interaction.sol';
 import {GPv2Order} from '@cowprotocol/libraries/GPv2Order.sol';
@@ -33,7 +35,7 @@ abstract contract BCoWHelperValidationFixture is Test {
     settlement = makeAddr('settlement');
     vm.mockCall(settlement, abi.encodeCall(ISettlement.domainSeparator, ()), abi.encode(bytes32('domain')));
     vm.mockCall(settlement, abi.encodeCall(ISettlement.vaultRelayer, ()), abi.encode(makeAddr('relayer')));
-    factory = new BCoWFactory(settlement, address(0x1234), address(this));
+    factory = new BCoWFactory(settlement, address(0x1234), address(this), address(new BCoWRebalanceModule()));
     helper = new BCoWHelper(address(factory));
   }
 

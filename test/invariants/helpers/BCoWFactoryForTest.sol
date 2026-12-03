@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWPoolForTest} from './BCoWPoolForTest.sol';
 import {BCoWFactory} from 'contracts/BCoWFactory.sol';
 
@@ -12,7 +14,7 @@ contract BCoWFactoryForTest is BCoWFactory {
   constructor(
     address cowSolutionSettler,
     address hooksTrampoline
-  ) BCoWFactory(cowSolutionSettler, hooksTrampoline, address(0)) {}
+  ) BCoWFactory(cowSolutionSettler, hooksTrampoline, address(0), address(new BCoWRebalanceModule())) {}
 
   function _newBPool(
     string memory,

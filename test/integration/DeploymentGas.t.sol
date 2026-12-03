@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWFactory} from 'contracts/BCoWFactory.sol';
 import {BFactory} from 'contracts/BFactory.sol';
 
@@ -27,7 +29,7 @@ contract DeploymentIntegrationGasTest is Test, GasSnapshot {
     bFactory = new BFactory();
 
     solutionSettler = address(new MockSolutionSettler());
-    bCowFactory = new BCoWFactory(solutionSettler, address(0x1234), bdaoMsig);
+    bCowFactory = new BCoWFactory(solutionSettler, address(0x1234), bdaoMsig, address(new BCoWRebalanceModule()));
   }
 
   function testFactoryDeployment() public {
@@ -36,7 +38,7 @@ contract DeploymentIntegrationGasTest is Test, GasSnapshot {
     snapEnd();
 
     snapStart('newBCoWFactory');
-    new BCoWFactory(solutionSettler, address(0x1234), bdaoMsig);
+    new BCoWFactory(solutionSettler, address(0x1234), bdaoMsig, address(new BCoWRebalanceModule()));
     snapEnd();
   }
 

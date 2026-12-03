@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWFactory} from 'contracts/BCoWFactory.sol';
 import {BCoWPool} from 'contracts/BCoWPool.sol';
 import {BCoWPoolDeployer} from 'contracts/BCoWPoolDeployer.sol';
@@ -47,7 +49,7 @@ contract BCoWFactoryTest is Test {
   }
 
   function test__newBPoolWhenCalled() external {
-    address _futurePool = vm.computeCreateAddress(address(factory), 2);
+    address _futurePool = vm.computeCreateAddress(address(factory), vm.getNonce(address(factory)));
     IBCoWPool _newPool = IBCoWPool(address(factory.call__newBPool(ERC20_NAME, ERC20_SYMBOL)));
     assertEq(address(_newPool), _futurePool);
     // it should set the new BCoWPool solution settler
@@ -60,7 +62,8 @@ contract BCoWFactoryTest is Test {
   }
 
   function test_DeploymentModuleKeepsFactoryContextAndFitsEvmLimits() external {
-    BCoWFactory production = new BCoWFactory(solutionSettler, hooksTrampoline, bdaoMsig);
+    BCoWFactory production =
+      new BCoWFactory(solutionSettler, hooksTrampoline, bdaoMsig, address(new BCoWRebalanceModule()));
     BCoWPool p = BCoWPool(address(production.newBPool('Custom', 'C', address(0x5678), 240, 321)));
     assertEq(p.FACTORY(), address(production));
     assertEq(p.getController(), address(this));

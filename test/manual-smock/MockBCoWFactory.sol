@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.0;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWFactory, BCoWPool, BFactory, IBCoWFactory, IBPool} from '../../src/contracts/BCoWFactory.sol';
 import {Test} from 'forge-std/Test.sol';
 
@@ -10,7 +12,7 @@ contract MockBCoWFactory is BCoWFactory, Test {
     address solutionSettler,
     address hooksTrampoline,
     address bdaoMsig
-  ) BCoWFactory(solutionSettler, hooksTrampoline, bdaoMsig) {}
+  ) BCoWFactory(solutionSettler, hooksTrampoline, bdaoMsig, address(new BCoWRebalanceModule())) {}
 
   function mock_call_logBCoWPool() public {
     vm.mockCall(address(this), abi.encodeWithSignature('logBCoWPool()'), abi.encode());

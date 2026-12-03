@@ -27,6 +27,7 @@ import {
   CuratorForm,
   SolverPolicyForm,
   RebalanceRecoveryForm,
+  RebalanceProposalForm,
 } from "./pool-dialogs";
 type Modal =
   | { kind: "create"; curator: Address }
@@ -39,7 +40,8 @@ type Modal =
         | "recover"
         | "curator"
         | "solver"
-        | "rebalance";
+        | "rebalance"
+        | "propose-rebalance";
       pool: PoolSnapshot;
     };
 const assetTints = [
@@ -193,12 +195,22 @@ export function Demo({ config }: { config: DemoConfig }) {
           complete={complete}
         />
       );
+    } else if (modal.kind === "propose-rebalance") {
+      title = "Change portfolio allocation";
+      dialog = (
+        <RebalanceProposalForm
+          pool={modal.pool}
+          ensure={wallet.ensure}
+          complete={complete}
+        />
+      );
     } else if (modal.kind === "rebalance") {
-      title = "Complete weight rebalance";
+      title = "Complete portfolio rebalance";
       dialog = (
         <RebalanceRecoveryForm
           pool={
-            pool.data?.address.toLowerCase() === modal.pool.address.toLowerCase()
+            pool.data?.address.toLowerCase() ===
+            modal.pool.address.toLowerCase()
               ? pool.data
               : modal.pool
           }
@@ -652,7 +664,7 @@ function Details({
     [
       "State",
       pool.rebalance
-        ? "Weight rebalance pending"
+        ? "Portfolio rebalance pending"
         : pool.finalized
         ? "Finalized"
         : "Initialization pending",
@@ -708,9 +720,19 @@ function Details({
           </button>
         </div>
       </div>
+      {(pool.rebalanceVersion ?? 0) >= 2 &&
+        pool.finalized &&
+        !pool.rebalance && (
+          <button
+            className="button secondary my-3"
+            onClick={() => open({ kind: "propose-rebalance", pool })}
+          >
+            Change weights or tokens
+          </button>
+        )}
       {pool.rebalance && (
         <section className="panel my-5">
-          <h2>Weight rebalance pending</h2>
+          <h2>Portfolio rebalance pending</h2>
           <p className="note my-3">
             Trading is paused until the reserve targets are reached.
             Proportional deposits and withdrawals remain available.

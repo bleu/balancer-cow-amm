@@ -3,6 +3,7 @@ pragma solidity 0.8.25;
 
 import {BCoWPool} from './BCoWPool.sol';
 import {BCoWPoolDeployer} from './BCoWPoolDeployer.sol';
+import {BCoWRebalanceModule} from './BCoWRebalanceModule.sol';
 import {BFactory} from './BFactory.sol';
 import {Address} from '@openzeppelin/contracts/utils/Address.sol';
 import {Pausable} from '@openzeppelin/contracts/utils/Pausable.sol';
@@ -17,7 +18,7 @@ import {IBPool} from 'interfaces/IBPool.sol';
  */
 contract BCoWFactory is BFactory, IBCoWFactory, Pausable {
   /// @inheritdoc IBCoWFactory
-  uint256 public constant POOL_SETTINGS_VERSION = 2;
+  uint256 public constant POOL_SETTINGS_VERSION = 3;
 
   /// @inheritdoc IBCoWFactory
   address public immutable SOLUTION_SETTLER;
@@ -27,6 +28,9 @@ contract BCoWFactory is BFactory, IBCoWFactory, Pausable {
 
   /// @notice Immutable module used to create pools in the factory context.
   BCoWPoolDeployer public immutable POOL_DEPLOYER;
+
+  /// @notice Fixed lifecycle module shared by all pools created by this factory.
+  address public immutable REBALANCE_MODULE;
 
   /// @inheritdoc IBCoWFactory
   mapping(address creator => mapping(bytes32 requestId => address pool)) public createdPool;
@@ -41,8 +45,13 @@ contract BCoWFactory is BFactory, IBCoWFactory, Pausable {
   constructor(
     address solutionSettler,
     address hooksTrampoline,
-    address bdaoMsig
+    address bdaoMsig,
+    address rebalanceModule
   ) BFactory() {
+    if (rebalanceModule.code.length == 0 || BCoWRebalanceModule(rebalanceModule).REBALANCE_VERSION() != 2) {
+      revert BCoWFactory_NotValidBCoWPool();
+    }
+    REBALANCE_MODULE = rebalanceModule;
     POOL_DEPLOYER = new BCoWPoolDeployer();
     SOLUTION_SETTLER = solutionSettler;
     HOOKS_TRAMPOLINE = hooksTrampoline;
@@ -171,7 +180,7 @@ contract BCoWFactory is BFactory, IBCoWFactory, Pausable {
     bytes memory args = abi.encode(
       SOLUTION_SETTLER,
       HOOKS_TRAMPOLINE,
-      BCoWPool.Settings(msg.sender, curator, duration, feeBps, publicSwapFee, solverOrdersEnabled),
+      BCoWPool.Settings(msg.sender, curator, duration, feeBps, publicSwapFee, solverOrdersEnabled, REBALANCE_MODULE),
       name,
       symbol
     );

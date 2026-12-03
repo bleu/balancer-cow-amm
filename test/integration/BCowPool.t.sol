@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BPoolIntegrationTest} from './BPool.t.sol';
 import {GPv2TradeEncoder} from '@composable-cow/test/vendored/GPv2TradeEncoder.sol';
 import {IERC20} from '@cowprotocol/interfaces/IERC20.sol';
@@ -29,7 +31,7 @@ contract BCowPoolIntegrationTest is BPoolIntegrationTest, BCoWConst {
   bytes32 public constant APP_DATA = bytes32('exampleIntegrationAppData');
 
   function _deployFactory() internal override returns (IBFactory) {
-    return new BCoWFactory(address(settlement), address(0x1234), bdaoMsig);
+    return new BCoWFactory(address(settlement), address(0x1234), bdaoMsig, address(new BCoWRebalanceModule()));
   }
 
   function _makeSwap() internal override {
