@@ -6,30 +6,8 @@ concurrency:
   group: ${{github.workflow}}-${{github.ref}}
   cancel-in-progress: true
 
-env:
-  MAINNET_RPC: ${{ secrets.MAINNET_RPC }}
-  SEPOLIA_RPC: ${{ secrets.SEPOLIA_RPC }}
-
+# Fork-based suites (`pnpm test:integration`, `pnpm test:bnb`) need archive RPCs and run locally only.
 jobs:
-  bnb-ondo-tests:
-    name: BNB Ondo token compatibility
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      BNB_RPC_URL: ${{ secrets.BNB_RPC_URL || 'https://bsc-rpc.publicnode.com' }}
-    steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v3
-        with:
-          node-version: 22.x
-          cache: 'pnpm'
-      - uses: foundry-rs/foundry-toolchain@v1.2.0
-        with:
-          version: v1.4.4
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test:bnb
-
   unit-tests:
     name: Run Unit Tests
     runs-on: ubuntu-latest
@@ -58,37 +36,6 @@ jobs:
       - name: Run tests
         shell: bash
         run: pnpm test:unit
-
-  integration-tests:
-    name: Run Integration Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - uses: pnpm/action-setup@v4
-
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1.2.0
-        with:
-          version: v1.4.4
-
-      - name: Use Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: 22.x
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Precompile contracts
-        run: pnpm build
-
-      - name: Run tests
-        run: pnpm test:integration
-
-      - name: Ensure gas snapshots were updated
-        run: git diff --exit-code -- .forge-snapshots/
 
   lint:
     name: Static Analysis
