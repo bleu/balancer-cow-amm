@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {HooksTrampoline} from '../vendor/HooksTrampoline.sol';
 import {GPv2TradeEncoder} from '@composable-cow/test/vendored/GPv2TradeEncoder.sol';
 import {IERC20} from '@cowprotocol/interfaces/IERC20.sol';
@@ -78,7 +80,8 @@ abstract contract SevenAssetSettlementChecks is Test {
     solver = solver_;
     trader = vm.addr(TRADER_KEY);
     trampoline = new HooksTrampoline(address(settlement));
-    BCoWFactory factory = new BCoWFactory(address(settlement), address(trampoline), address(this));
+    BCoWFactory factory =
+      new BCoWFactory(address(settlement), address(trampoline), address(this), address(new BCoWRebalanceModule()));
     helper = new BCoWHelper(address(factory));
     pool = BCoWPool(address(factory.newBPool('M7 portfolio', 'M7', vm.addr(CURATOR_KEY), 180, 100)));
     uint8[7] memory decimals = [uint8(18), 6, 8, 18, 6, 18, 8];

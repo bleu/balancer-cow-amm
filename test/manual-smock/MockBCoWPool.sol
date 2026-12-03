@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.0;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWPool, BPool, GPv2Order, IBCoWPool, IERC1271, IERC20, ISettlement} from '../../src/contracts/BCoWPool.sol';
 import {BMath, IBPool} from '../../src/contracts/BPool.sol';
 import {GPv2Order} from '@cowprotocol/libraries/GPv2Order.sol';
@@ -44,7 +46,13 @@ contract MockBCoWPool is BCoWPool, Test {
     string memory name,
     string memory symbol
   )
-    BCoWPool(cowSolutionSettler, address(0x1234), Settings(msg.sender, msg.sender, 180, 100, 1e12, false), name, symbol)
+    BCoWPool(
+      cowSolutionSettler,
+      address(0x1234),
+      Settings(msg.sender, msg.sender, 180, 100, 1e12, false, address(new BCoWRebalanceModule())),
+      name,
+      symbol
+    )
   {}
 
   function mock_call_commit(

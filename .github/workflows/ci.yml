@@ -37,6 +37,9 @@ jobs:
         shell: bash
         run: pnpm test:unit
 
+      - name: Check pool and lifecycle module storage layouts
+        run: pnpm test:rebalance:layout
+
       - name: Run pairwise rebalance settlement tests
         run: pnpm test:rebalance
 

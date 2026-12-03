@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {SevenAssetSettlementToken} from '../../integration/SevenAssetCoWSettlement.t.sol';
 import {HooksTrampoline} from '../../vendor/HooksTrampoline.sol';
 import {GPv2Authentication} from '@cowprotocol/interfaces/GPv2Authentication.sol';
@@ -24,12 +26,14 @@ contract BCoWPoolIsValidSignature is Test {
   address internal settler = address(0x5151);
   HooksTrampoline internal trampoline;
   BCoWPool internal pool;
+  address internal rebalanceModule;
   SevenAssetSettlementToken[] internal tokens;
 
   function setUp() public {
     vm.mockCall(settler, abi.encodeCall(ISettlement.domainSeparator, ()), abi.encode(bytes32('domain')));
     vm.mockCall(settler, abi.encodeCall(ISettlement.vaultRelayer, ()), abi.encode(settler));
     trampoline = new HooksTrampoline(settler);
+    rebalanceModule = address(new BCoWRebalanceModule());
     pool = _deploy(180, 100, vm.addr(KEY));
     uint8[8] memory decimals = [uint8(18), 6, 8, 18, 6, 18, 8, 18];
     uint256[8] memory weights = [uint256(8), 6, 6, 6, 6, 4, 4, 2];
@@ -51,7 +55,7 @@ contract BCoWPoolIsValidSignature is Test {
     return new BCoWPool(
       settler,
       address(trampoline),
-      BCoWPool.Settings(address(this), curator, duration, bps, 1e18 - 1e12, false),
+      BCoWPool.Settings(address(this), curator, duration, bps, 1e18 - 1e12, false, rebalanceModule),
       'Pool',
       'BPT'
     );
@@ -325,7 +329,7 @@ contract BCoWPoolIsValidSignature is Test {
     _deploy(180, 100, address(0));
     assertEq(_deploy(60, 0, vm.addr(KEY)).orderDuration(), 60);
     assertEq(_deploy(300, 9999, vm.addr(KEY)).orderDuration(), 300);
-    BCoWFactory f = new BCoWFactory(settler, address(trampoline), address(this));
+    BCoWFactory f = new BCoWFactory(settler, address(trampoline), address(this), rebalanceModule);
     BCoWPool p = BCoWPool(address(f.newBPool('custom', 'C', vm.addr(KEY), 240, 200)));
     assertEq(p.creator(), address(this));
     assertEq(p.curator(), vm.addr(KEY));
@@ -621,7 +625,7 @@ contract BCoWPoolIsValidSignature is Test {
     pool = new BCoWPool(
       settler,
       address(trampoline),
-      BCoWPool.Settings(address(this), vm.addr(KEY), 180, 100, 0.003e18, false),
+      BCoWPool.Settings(address(this), vm.addr(KEY), 180, 100, 0.003e18, false, rebalanceModule),
       'Public',
       'PUB'
     );

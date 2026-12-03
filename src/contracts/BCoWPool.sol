@@ -21,12 +21,12 @@ import {BCoWFeeEscrow} from './BCoWFeeEscrow.sol';
 import {BCoWOrderHash} from './BCoWOrderHash.sol';
 import {BCoWOrderVerifier} from './BCoWOrderVerifier.sol';
 import {BCoWRebalance} from './BCoWRebalance.sol';
+import {BCoWRebalanceMath} from './BCoWRebalanceMath.sol';
 import {BPool} from './BPool.sol';
 import {GPv2Order} from '@cowprotocol/libraries/GPv2Order.sol';
 import {IERC1271} from '@openzeppelin/contracts/interfaces/IERC1271.sol';
 import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
 import {SafeERC20} from '@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol';
-import {ECDSA} from '@openzeppelin/contracts/utils/cryptography/ECDSA.sol';
 import {EIP712} from '@openzeppelin/contracts/utils/cryptography/EIP712.sol';
 import {Math} from '@openzeppelin/contracts/utils/math/Math.sol';
 
@@ -52,6 +52,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
   /// @param curatorFeeBps Curator share of limit surplus in basis points.
   /// @param publicSwapFee Fixed fee charged by ordinary public swaps, scaled by 1e18.
   /// @param solverOrdersEnabled Whether authenticated solver origins may use unsigned orders.
+  /// @param rebalanceModule Fixed shared lifecycle implementation.
   struct Settings {
     address creator;
     address curator;
@@ -59,6 +60,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
     uint16 curatorFeeBps;
     uint256 publicSwapFee;
     bool solverOrdersEnabled;
+    address rebalanceModule;
   }
 
   /// @inheritdoc IBCoWPool
@@ -97,6 +99,8 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
   /// @notice Base transient slot for indexed pre-trade token balances.
   bytes32 private constant _BALANCES_SLOT = keccak256('BCoWPool.balances');
 
+  /// @notice Immutable delegate module shared by this factory's pools.
+  address public immutable REBALANCE_MODULE;
   /// @notice Immutable canonical appData and common order-shape helper.
   BCoWOrderVerifier private immutable _ORDER_VERIFIER;
 
@@ -119,6 +123,8 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
     // solhint-disable-next-line no-unused-vars
     string memory symbol
   ) BPool(name, symbol) EIP712('Bleu CoW AMM', '1') {
+    if (settings.rebalanceModule.code.length == 0) revert InvalidSettings();
+    REBALANCE_MODULE = settings.rebalanceModule;
     _ORDER_VERIFIER = new BCoWOrderVerifier(address(this));
     if (hooksTrampoline_ == address(0) || settings.creator == address(0) || settings.curator == address(0)) {
       revert BPool_AddressZero();
@@ -239,8 +245,8 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
         !solverOrdersEnabled || msg.sender != address(SOLUTION_SETTLER)
           || !SOLUTION_SETTLER.authenticator().isSolver(tx.origin)
       ) revert SolverOrderNotAuthorized();
-    } else if (ECDSA.recover(curatorDigest(orderHash, epoch), curatorSig) != curator) {
-      revert InvalidCuratorSignature();
+    } else {
+      _ORDER_VERIFIER.verifyCurator(orderHash, epoch, curatorSig);
     }
     verify(order);
     return IERC1271.isValidSignature.selector;
@@ -454,20 +460,19 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
   }
 
   /// @inheritdoc BCoWRebalance
-  function _rebalanceCreator() internal view override returns (address) {
-    return creator;
+  function _rebalanceModule() internal view override returns (address) {
+    return REBALANCE_MODULE;
   }
 
   /// @inheritdoc BCoWRebalance
-  function _rebalanceCurator() internal view override returns (address) {
-    return curator;
+  function _rebalanceMath() internal view override returns (BCoWRebalanceMath) {
+    return _ORDER_VERIFIER;
   }
 
-  /// @inheritdoc BCoWRebalance
-  function _checkRebalanceCompletion(
-    uint256[2] memory originalBalances
-  ) internal view override {
-    _ORDER_VERIFIER.validateCompletion(_rebalanceAttemptUid, originalBalances);
+  /// @notice Reads the immutable stateless validation implementation.
+  /// @return Per-pool verifier address.
+  function rebalanceValidator() external view returns (address) {
+    return address(_ORDER_VERIFIER);
   }
 
   /// @inheritdoc BCoWRebalance
@@ -476,20 +481,13 @@ contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
     delete _rebalanceAttemptValidTo;
   }
 
-  /// @inheritdoc BCoWRebalance
-  function _isRebalancePostContext(
-    bytes32 lock
-  ) internal view override returns (bool) {
-    return lock != _MUTEX_TAKEN && _loadTransient(_REBALANCE_SLOT) != 0
-      && (msg.sender == hooksTrampoline || msg.sender == address(SOLUTION_SETTLER));
-  }
-
   /**
    * @inheritdoc BPool
    * @dev Grants infinite approval to the vault relayer for all tokens in the
    * pool after the finalization of the setup. Also emits COWAMMPoolCreated() event.
    */
   function _afterFinalize() internal virtual override {
+    _validatePortfolio(false);
     uint256 tokensLength = _tokens.length;
     for (uint256 i; i < tokensLength; i++) {
       IERC20(_tokens[i]).forceApprove(VAULT_RELAYER, type(uint256).max);

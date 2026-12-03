@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity 0.8.25;
 
+import {IBCoWRebalance} from 'interfaces/IBCoWRebalance.sol';
+
 import {IBCoWPool} from '../interfaces/IBCoWPool.sol';
 import {IBPool} from '../interfaces/IBPool.sol';
-import {IRebalancePolicy} from '../interfaces/IRebalancePolicy.sol';
 import {ISettlement} from '../interfaces/ISettlement.sol';
 import {BCoWAppData} from './BCoWAppData.sol';
 import {BCoWOrderHash} from './BCoWOrderHash.sol';
 import {BCoWRebalance} from './BCoWRebalance.sol';
+import {BCoWRebalanceMath} from './BCoWRebalanceMath.sol';
 import {GPv2Order} from '@cowprotocol/libraries/GPv2Order.sol';
 import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
 import {ECDSA} from '@openzeppelin/contracts/utils/cryptography/ECDSA.sol';
-import {Math} from '@openzeppelin/contracts/utils/math/Math.sol';
 
 /// @notice Read-only pool context used by the immutable verifier.
 interface IRebalancePoolContext {
+  /// @notice Curator's ordinary signing digest.
+  /// @param orderHash CoW order digest.
+  /// @param epoch Signing epoch.
+  /// @return Digest bound to current configuration.
+  function curatorDigest(
+    bytes32 orderHash,
+    uint256 epoch
+  ) external view returns (bytes32);
   /// @notice Active proposal.
   /// @return Proposal fields.
   function rebalance() external view returns (BCoWRebalance.Rebalance memory);
@@ -34,9 +43,12 @@ interface IRebalancePoolContext {
   /// @notice Maximum order lifetime.
   /// @return Seconds.
   function orderDuration() external view returns (uint32);
-  /// @notice Independent frozen policy.
-  /// @return Policy address.
-  function rebalancePolicy() external view returns (IRebalancePolicy);
+  /// @notice Minimum incoming amount at the frozen reference price.
+  /// @param sold Raw outgoing amount.
+  /// @return Minimum incoming raw amount.
+  function rebalanceQuote(
+    uint256 sold
+  ) external view returns (uint256);
   /// @notice Typed proposal authorization digest.
   /// @param h0 Zero-appData order hash.
   /// @param id Proposal identity.
@@ -60,7 +72,7 @@ interface IRebalancePoolContext {
 }
 
 /// @notice Immutable stateless encoding and order-shape helper for one pool.
-contract BCoWOrderVerifier is BCoWAppData {
+contract BCoWOrderVerifier is BCoWAppData, BCoWRebalanceMath {
   using BCoWOrderHash for GPv2Order.Data;
   /// @notice Pool whose canonical appData this helper encodes.
   address public immutable pool;
@@ -118,11 +130,11 @@ contract BCoWOrderVerifier is BCoWAppData {
       target,
       '","callData":"0x',
       _hex(abi.encodeWithSignature('endRebalance()')),
-      '","gasLimit":"200000"}]}}}'
+      '","gasLimit":"500000"}]}}}'
     );
   }
 
-  /// @notice Authenticates a pre-hook and checks the complete independently priced exchange.
+  /// @notice Authenticates a pre-hook and checks the complete reference-priced exchange.
   /// @param order Order with zero appData.
   /// @param proposalId Proposal identity.
   /// @param revision Liquidity revision.
@@ -142,7 +154,7 @@ contract BCoWOrderVerifier is BCoWAppData {
     if (
       proposal.id == 0 || proposalId != proposal.id || revision != proposal.revision || epoch < context.minEpoch()
         || block.timestamp > proposal.deadline || order.appData != bytes32(0)
-    ) revert BCoWRebalance.InvalidRebalance();
+    ) revert IBCoWRebalance.InvalidRebalance();
     bytes32 domain = context.SOLUTION_SETTLER_DOMAIN_SEPARATOR();
     h0 = order.hash(domain);
     if (
@@ -153,7 +165,7 @@ contract BCoWOrderVerifier is BCoWAppData {
     if (
       address(order.sellToken) != proposal.sellToken || address(order.buyToken) != proposal.buyToken
         || order.validTo > proposal.deadline || order.validTo <= block.timestamp
-    ) revert BCoWRebalance.InvalidRebalance();
+    ) revert IBCoWRebalance.InvalidRebalance();
     _validateExchange(order, proposal, context);
     bytes4 selector = bytes4(
       keccak256(
@@ -165,40 +177,7 @@ contract BCoWOrderVerifier is BCoWAppData {
     fullHash = order.hash(domain);
   }
 
-  /// @notice Checks completion floors and independently revalidates an unfilled proposal.
-  /// @param orderUid Last authenticated attempt, or empty when no pre-hook ran.
-  /// @param originalBalances Original pair holdings at proposal supply.
-  function validateCompletion(
-    bytes memory orderUid,
-    uint256[2] memory originalBalances
-  ) external view {
-    IRebalancePoolContext context = IRebalancePoolContext(pool);
-    BCoWRebalance.Rebalance memory proposal = context.rebalance();
-    (uint256 sellMinimum, uint256 buyMinimum) = context.rebalanceTargets();
-    uint256 sellBalance = IERC20(proposal.sellToken).balanceOf(pool);
-    if (sellBalance < sellMinimum || IERC20(proposal.buyToken).balanceOf(pool) < buyMinimum) {
-      revert BCoWRebalance.RebalanceTargetsNotMet();
-    }
-    // While pending, only the authenticated pair order can reduce holdings per
-    // BPT. Conservative proportional liquidity rounding preserves that fact.
-    // This also survives settlement's pruning of an expired fill record.
-    if (
-      orderUid.length != 0
-        && (sellBalance < Math.mulDiv(originalBalances[0], context.totalSupply(), proposal.supply, Math.Rounding.Ceil)
-          || context.SOLUTION_SETTLER().filledAmount(orderUid) != 0)
-    ) return;
-    // A donation can satisfy reserve floors without an exchange. It must not
-    // activate an obsolete curve after the market has moved.
-    context.rebalancePolicy()
-      .validateTargets(
-        [proposal.sellToken, proposal.buyToken],
-        originalBalances,
-        [proposal.sellTarget, proposal.buyTarget],
-        [proposal.sellWeight, proposal.buyWeight]
-      );
-  }
-
-  /// @notice Checks reserve floors and fresh independent exchange pricing.
+  /// @notice Checks reserve floors and the frozen reference price.
   /// @param order Exact exchange order.
   /// @param proposal Active proposal.
   /// @param context Pool read interface.
@@ -211,17 +190,26 @@ contract BCoWOrderVerifier is BCoWAppData {
     uint256 sellBalance = IERC20(proposal.sellToken).balanceOf(pool);
     uint256 buyBalance = IERC20(proposal.buyToken).balanceOf(pool);
     if (
-      sellBalance < sellMinimum || order.sellAmount > sellBalance - sellMinimum
+      sellBalance < sellMinimum || order.sellAmount != sellBalance - sellMinimum
         || (buyBalance < buyMinimum && order.buyAmount < buyMinimum - buyBalance)
-    ) revert BCoWRebalance.InvalidRebalance();
-    IRebalancePolicy policy = context.rebalancePolicy();
-    policy.validateTargets(
-      [proposal.sellToken, proposal.buyToken],
-      [sellBalance, buyBalance],
-      [sellBalance - order.sellAmount, buyBalance + order.buyAmount],
-      [proposal.sellWeight, proposal.buyWeight]
-    );
-    policy.validateTrade(proposal.sellToken, proposal.buyToken, order.sellAmount, order.buyAmount);
+    ) revert IBCoWRebalance.InvalidRebalance();
+    if (order.buyAmount < context.rebalanceQuote(order.sellAmount)) revert IBCoWRebalance.InvalidRebalance();
+  }
+
+  /// @notice Verifies ordinary curator authority without modifying pool state.
+  /// @param orderHash Full order digest.
+  /// @param epoch Revocable epoch.
+  /// @param signature Curator signature.
+  function verifyCurator(
+    bytes32 orderHash,
+    uint256 epoch,
+    bytes memory signature
+  ) external view {
+    IRebalancePoolContext context = IRebalancePoolContext(pool);
+    if (epoch < context.minEpoch()) revert IBCoWPool.InvalidEpoch();
+    if (ECDSA.recover(context.curatorDigest(orderHash, epoch), signature) != context.curator()) {
+      revert IBCoWPool.InvalidCuratorSignature();
+    }
   }
 
   /// @notice Encodes bytes as lowercase hexadecimal without a prefix.

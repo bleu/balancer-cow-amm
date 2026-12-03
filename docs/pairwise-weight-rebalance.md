@@ -1,5 +1,7 @@
 # Pairwise weight rebalancing: specification and PR plan
 
+For the proposed next version, including token addition/removal, pool-reference pricing without feeds, and removal of the movement cap, see [Token membership and rebalance implementation design](token-membership-rebalance-design.md). The specification below records PR #14.
+
 Status: implemented for review in the pairwise rebalancing PR, based on `feat/custom-portfolios`. Existing deployed pools retain their current behavior. The policy defaults and operational instructions below supersede the unresolved choices in the original discussion.
 
 ## Objective

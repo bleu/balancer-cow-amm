@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWFactory} from 'contracts/BCoWFactory.sol';
 import {BCoWHelper} from 'contracts/BCoWHelper.sol';
 import {BFactory} from 'contracts/BFactory.sol';
@@ -36,7 +38,8 @@ contract DeployBCoWFactory is DeployBaseFactory {
     bFactory = new BCoWFactory({
       solutionSettler: _bCoWFactoryDeploymentParams.settlement,
       hooksTrampoline: _bCoWFactoryDeploymentParams.hooksTrampoline,
-      bdaoMsig: _bCoWFactoryDeploymentParams.bDaoMsig
+      bdaoMsig: _bCoWFactoryDeploymentParams.bDaoMsig,
+      rebalanceModule: address(new BCoWRebalanceModule())
     });
 
     new BCoWHelper(address(bFactory));

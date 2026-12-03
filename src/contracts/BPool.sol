@@ -2,7 +2,7 @@
 pragma solidity 0.8.25;
 
 import {BMath} from './BMath.sol';
-import {BToken} from './BToken.sol';
+import {BPoolState} from './BPoolState.sol';
 import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
 import {SafeERC20} from '@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol';
 import {IBPool} from 'interfaces/IBPool.sol';
@@ -11,25 +11,12 @@ import {IBPool} from 'interfaces/IBPool.sol';
  * @title BPool
  * @notice Pool contract that holds tokens, allows to swap, add and remove liquidity.
  */
-contract BPool is BToken, BMath, IBPool {
+contract BPool is BPoolState, BMath, IBPool {
   using SafeERC20 for IERC20;
   /// @dev BFactory address to push token exitFee to
 
   /// @inheritdoc IBPool
   address public immutable FACTORY;
-  /// @dev Has CONTROL role
-  address internal _controller;
-  /// @dev Fee for swapping
-  uint256 internal _swapFee;
-  /// @dev Status of the pool. True if finalized, False otherwise
-  bool internal _finalized;
-  /// @dev Array of bound tokens
-  address[] internal _tokens;
-  /// @dev Metadata for each bound token
-  mapping(address => Record) internal _records;
-  /// @dev Sum of all token weights
-  uint256 internal _totalWeight;
-
   /// @dev Logs the call data
   modifier _logs_() {
     emit LOG_CALL(msg.sig, msg.sender, msg.data);
@@ -84,7 +71,7 @@ contract BPool is BToken, BMath, IBPool {
   constructor(
     string memory name,
     string memory symbol
-  ) BToken(name, symbol) {
+  ) BPoolState(name, symbol) {
     _controller = msg.sender;
     FACTORY = msg.sender;
     _swapFee = MIN_FEE;
@@ -171,16 +158,22 @@ contract BPool is BToken, BMath, IBPool {
 
     _totalWeight = bsub(_totalWeight, _records[token].denorm);
 
-    // Swap the token-to-unbind with the last token,
-    // then delete the last token
+    _removeTokenRecord(token);
+
+    _pushUnderlying(token, msg.sender, IERC20(token).balanceOf(address(this)));
+  }
+
+  /// @notice Removes membership bookkeeping without transferring reserves.
+  /// @param token Active token to remove.
+  function _removeTokenRecord(
+    address token
+  ) internal {
     uint256 index = _records[token].index;
     uint256 last = _tokens.length - 1;
     _tokens[index] = _tokens[last];
     _records[_tokens[index]].index = index;
     _tokens.pop();
     _records[token] = Record({bound: false, index: 0, denorm: 0});
-
-    _pushUnderlying(token, msg.sender, IERC20(token).balanceOf(address(this)));
   }
 
   /// @inheritdoc IBPool
@@ -188,26 +181,24 @@ contract BPool is BToken, BMath, IBPool {
     uint256 poolAmountOut,
     uint256[] calldata maxAmountsIn
   ) external _logs_ _lock_ _finalized_ {
+    _beforeLegacyLiquidity();
+    _joinPool(poolAmountOut, maxAmountsIn);
+  }
+
+  /// @notice Executes a proportional deposit under the caller's mutex.
+  /// @param poolAmountOut Shares to mint.
+  /// @param maxAmountsIn Token contribution limits in liquidity-token order.
+  function _joinPool(
+    uint256 poolAmountOut,
+    uint256[] calldata maxAmountsIn
+  ) internal {
     uint256 poolTotal = totalSupply();
     uint256 ratio = bdiv(poolAmountOut, poolTotal);
     if (ratio == 0) {
       revert BPool_InvalidPoolRatio();
     }
 
-    uint256 tokensLength = _tokens.length;
-    for (uint256 i = 0; i < tokensLength; i++) {
-      address t = _tokens[i];
-      uint256 bal = IERC20(t).balanceOf(address(this));
-      uint256 tokenAmountIn = _liquidityAmount(bal, poolAmountOut, poolTotal, true);
-      if (tokenAmountIn == 0) {
-        revert BPool_InvalidTokenAmountIn();
-      }
-      if (tokenAmountIn > maxAmountsIn[i]) {
-        revert BPool_TokenAmountInAboveMaxAmountIn();
-      }
-      emit LOG_JOIN(msg.sender, t, tokenAmountIn);
-      _pullUnderlying(t, msg.sender, tokenAmountIn);
-    }
+    _transferLiquidity(poolAmountOut, poolTotal, maxAmountsIn, true);
     _mintPoolShare(poolAmountOut);
     _pushPoolShare(msg.sender, poolAmountOut);
     _afterLiquidityChange();
@@ -218,6 +209,17 @@ contract BPool is BToken, BMath, IBPool {
     uint256 poolAmountIn,
     uint256[] calldata minAmountsOut
   ) external _logs_ _lock_ _finalized_ {
+    _beforeLegacyLiquidity();
+    _exitPool(poolAmountIn, minAmountsOut);
+  }
+
+  /// @notice Executes a proportional withdrawal under the caller's mutex.
+  /// @param poolAmountIn Shares to burn.
+  /// @param minAmountsOut Token withdrawal limits in liquidity-token order.
+  function _exitPool(
+    uint256 poolAmountIn,
+    uint256[] calldata minAmountsOut
+  ) internal {
     uint256 poolTotal = totalSupply();
     uint256 exitFee = bmul(poolAmountIn, EXIT_FEE);
     uint256 pAiAfterExitFee = bsub(poolAmountIn, exitFee);
@@ -230,21 +232,38 @@ contract BPool is BToken, BMath, IBPool {
     _pushPoolShare(FACTORY, exitFee);
     _burnPoolShare(pAiAfterExitFee);
 
-    uint256 tokensLength = _tokens.length;
-    for (uint256 i = 0; i < tokensLength; i++) {
-      address t = _tokens[i];
-      uint256 bal = IERC20(t).balanceOf(address(this));
-      uint256 tokenAmountOut = _liquidityAmount(bal, pAiAfterExitFee, poolTotal, false);
-      if (tokenAmountOut == 0) {
-        revert BPool_InvalidTokenAmountOut();
-      }
-      if (tokenAmountOut < minAmountsOut[i]) {
-        revert BPool_TokenAmountOutBelowMinAmountOut();
-      }
-      emit LOG_EXIT(msg.sender, t, tokenAmountOut);
-      _pushUnderlying(t, msg.sender, tokenAmountOut);
-    }
+    _transferLiquidity(pAiAfterExitFee, poolTotal, minAmountsOut, false);
     _afterLiquidityChange();
+  }
+
+  /// @notice Transfers the proportional reserves for a deposit or withdrawal.
+  /// @param shares Shares minted or burned.
+  /// @param supply Supply before the operation.
+  /// @param limits Caller token amount bounds.
+  /// @param joining Whether tokens are contributed.
+  function _transferLiquidity(
+    uint256 shares,
+    uint256 supply,
+    uint256[] calldata limits,
+    bool joining
+  ) private {
+    address[] memory tokens = _liquidityTokens();
+    if (limits.length != tokens.length) revert BPool_InvalidPoolRatio();
+    for (uint256 i; i < tokens.length; ++i) {
+      address token = tokens[i];
+      uint256 amount = _liquidityAmount(IERC20(token).balanceOf(address(this)), shares, supply, joining);
+      if (joining) {
+        if (amount == 0 && !_allowZeroLiquidity()) revert BPool_InvalidTokenAmountIn();
+        if (amount > limits[i]) revert BPool_TokenAmountInAboveMaxAmountIn();
+        emit LOG_JOIN(msg.sender, token, amount);
+        if (amount != 0) _pullUnderlying(token, msg.sender, amount);
+      } else {
+        if (amount == 0 && !_allowZeroLiquidity()) revert BPool_InvalidTokenAmountOut();
+        if (amount < limits[i]) revert BPool_TokenAmountOutBelowMinAmountOut();
+        emit LOG_EXIT(msg.sender, token, amount);
+        if (amount != 0) _pushUnderlying(token, msg.sender, amount);
+      }
+    }
   }
 
   /// @inheritdoc IBPool
@@ -523,6 +542,22 @@ contract BPool is BToken, BMath, IBPool {
   ) internal virtual {
     IERC20(token).safeTransfer(to, amount);
   }
+
+  /// @notice Assets used by proportional deposits and withdrawals.
+  /// @return Tokens in amount-array order.
+  function _liquidityTokens() internal view virtual returns (address[] memory) {
+    return _tokens;
+  }
+
+  /// @notice Whether pending transitions permit zero reserve amounts.
+  /// @return Whether zero contributions and withdrawals are supported.
+  function _allowZeroLiquidity() internal view virtual returns (bool) {
+    return false;
+  }
+
+  /// @notice Extension gate for liquidity calls without a configuration identity.
+  // solhint-disable-next-line no-empty-blocks
+  function _beforeLegacyLiquidity() internal view virtual {}
 
   /// @notice Extension gate before a direct swap.
   // solhint-disable-next-line no-empty-blocks

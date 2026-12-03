@@ -145,3 +145,54 @@ test("Rebalance signing binds h0, proposal, liquidity revision and canonical on-
   const abi = new ethers.utils.Interface(POOL_ABI);
   assert.ok(abi.encodeFunctionData("endRebalance", []));
 });
+
+test("Addition prices preserve the raw exchange ratio across token decimals", async () => {
+  const { initialPriceRatio } = await import("../lib/shared.mjs");
+  assert.deepEqual(initialPriceRatio("20", 18, 18), [20n, 1n]);
+  assert.deepEqual(initialPriceRatio("2000", 18, 6), [1n, 500000000n]);
+  assert.deepEqual(initialPriceRatio("0.0005", 6, 18), [500000000n, 1n]);
+  assert.throws(() => initialPriceRatio("0", 18, 18), /positive/);
+});
+
+test("Pending liquidity includes zero reserves without blocking withdrawals", async () => {
+  const { liquidityAmounts } = await import("../lib/shared.mjs");
+  const reserves = [800n, 2000n, 0n];
+  assert.deepEqual(liquidityAmounts(reserves, 10n, 100n, "down", true), [
+    80n,
+    200n,
+    0n,
+  ]);
+  assert.throws(() => liquidityAmounts(reserves, 10n, 100n, "down"), /zero/);
+  assert.deepEqual(
+    liquidityAmounts([800n, 2000n, 4n], 100n, 100n, "down", true),
+    [800n, 2000n, 4n]
+  );
+});
+
+test("Membership proposals and guarded liquidity encode through the shared ABI", () => {
+  const abi = new ethers.utils.Interface(POOL_ABI);
+  for (const kind of [0, 1, 2]) {
+    const encoded = abi.encodeFunctionData("proposeRebalance", [
+      [
+        kind,
+        sellToken,
+        buyToken,
+        kind === 2 ? 0 : 4,
+        kind === 1 ? 20 : 0,
+        kind === 1 ? 1 : 0,
+        10000,
+      ],
+    ]);
+    assert.equal(
+      abi.decodeFunctionData("proposeRebalance", encoded)[0].kind,
+      kind
+    );
+  }
+  assert.ok(
+    abi.encodeFunctionData("exitPoolWithIdentity", [
+      10,
+      [0, 0, 0],
+      ethers.constants.HashZero,
+    ])
+  );
+});

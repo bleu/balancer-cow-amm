@@ -64,6 +64,7 @@
     "test:local:rebalance": "pnpm run local:deploy && node script/local/m7.mjs rebalance --check",
     "test:local:settlement": "forge test --match-contract LocalSevenAssetCoWSettlementTest -vv",
     "test:rebalance": "forge test --match-path test/local/PairwiseRebalance.t.sol -vv",
+    "test:rebalance:layout": "node script/check-rebalance-layout.mjs",
     "test:rebalance:transactions": "node script/local/rebalance-check.mjs",
     "test:scaffold": "bulloak check --fix test/unit/**/*.tree && forge fmt",
     "test:unit": "forge test --match-path 'test/unit/**' -vvv",
@@ -105,6 +106,7 @@
     "husky": ">=8",
     "lint-staged": ">=10",
     "playwright": "1.65.1",
+    "solc": "0.8.25",
     "solhint-community": "4.0.0",
     "sort-package-json": "2.10.0",
     "typescript": "7.0.2"

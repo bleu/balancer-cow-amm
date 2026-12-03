@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {BCoWFactory} from 'contracts/BCoWFactory.sol';
 import {BCoWPool} from 'contracts/BCoWPool.sol';
 import {Test} from 'forge-std/Test.sol';
@@ -16,15 +18,17 @@ contract BCoWFactoryRequestsTest is Test {
   function setUp() public {
     vm.mockCall(settler, abi.encodeCall(ISettlement.domainSeparator, ()), abi.encode(bytes32('domain')));
     vm.mockCall(settler, abi.encodeCall(ISettlement.vaultRelayer, ()), abi.encode(address(0x1234)));
-    factory = new BCoWFactory(settler, address(0x1234), address(this));
+    factory = new BCoWFactory(settler, address(0x1234), address(this), address(new BCoWRebalanceModule()));
   }
 
   function test_ProductionContractsFitDeploymentLimits() public {
     BCoWPool pool = BCoWPool(address(factory.newBPool('Size check', 'SIZE')));
     assertLe(address(pool).code.length, 24_576, 'pool runtime exceeds EIP-170');
+    assertLe(pool.REBALANCE_MODULE().code.length, 24_576, 'module runtime exceeds EIP-170');
+    assertLe(pool.rebalanceValidator().code.length, 24_576, 'verifier runtime exceeds EIP-170');
     assertLe(address(factory).code.length, 24_576, 'factory runtime exceeds EIP-170');
     assertLe(type(BCoWPool).creationCode.length + 512, 49_152, 'pool initcode exceeds EIP-3860');
-    assertLe(type(BCoWFactory).creationCode.length + 96, 49_152, 'factory initcode exceeds EIP-3860');
+    assertLe(type(BCoWFactory).creationCode.length + 128, 49_152, 'factory initcode exceeds EIP-3860');
   }
 
   function test_RequestRecoveryAndOwnership() public {
@@ -112,6 +116,6 @@ contract BCoWFactoryRequestsTest is Test {
     BCoWPool pool = BCoWPool(address(factory.newBPool('Legacy', 'L')));
     assertEq(pool.getSwapFee(), pool.MAX_FEE());
     assertFalse(pool.solverOrdersEnabled());
-    assertEq(factory.POOL_SETTINGS_VERSION(), 2);
+    assertEq(factory.POOL_SETTINGS_VERSION(), 3);
   }
 }

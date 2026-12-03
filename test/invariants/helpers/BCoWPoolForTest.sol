@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
 
 import {BCoWPool} from 'contracts/BCoWPool.sol';
@@ -13,7 +15,11 @@ contract BCoWPoolForTest is BCoWPool {
     address creator_
   )
     BCoWPool(
-      cowSolutionSettler, hooksTrampoline_, Settings(creator_, creator_, 180, 100, 1e12, false), 'name', 'symbol'
+      cowSolutionSettler,
+      hooksTrampoline_,
+      Settings(creator_, creator_, 180, 100, 1e12, false, address(new BCoWRebalanceModule())),
+      'name',
+      'symbol'
     )
   {}
 

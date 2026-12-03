@@ -53,12 +53,25 @@ async function main() {
     throw Error("Trampoline settlement mismatch");
   if ((await provider.getCode(SETTLEMENT)) === "0x")
     throw Error("Settlement is not deployed");
+  const rebalanceModule = process.env.REBALANCE_MODULE;
+  if (
+    !ethers.utils.isAddress(rebalanceModule ?? "") ||
+    (await provider.getCode(rebalanceModule)) === "0x"
+  )
+    throw Error(
+      "Set REBALANCE_MODULE to a deployed BCoWRebalanceModule address"
+    );
   const factory = new ethers.ContractFactory(
     artifact.abi,
     artifact.bytecode.object,
     wallet ?? undefined
   );
-  const tx = factory.getDeployTransaction(SETTLEMENT, TRAMPOLINE, admin);
+  const tx = factory.getDeployTransaction(
+    SETTLEMENT,
+    TRAMPOLINE,
+    admin,
+    rebalanceModule
+  );
   const [estimate, gasPrice, balance] = await Promise.all([
     provider.estimateGas({ ...tx, from }),
     provider.getGasPrice(),
@@ -72,6 +85,7 @@ async function main() {
     chainId,
     from,
     admin,
+    rebalanceModule,
     estimatedGas: estimate.toString(),
     gasLimit: gasLimit.toString(),
     gasPriceWei: maxGasPrice.toString(),
@@ -84,7 +98,7 @@ async function main() {
         : "BNB execution estimate; wallet balance must cover gas.",
   };
   const dir = new URL(
-    `../.local/${network}-factory-verification-v2/`,
+    `../.local/${network}-factory-verification-v3/`,
     import.meta.url
   );
   await fs.mkdir(dir, { recursive: true });
@@ -124,8 +138,8 @@ async function main() {
     JSON.stringify(input, null, 2) + "\n"
   );
   const args = ethers.utils.defaultAbiCoder.encode(
-    ["address", "address", "address"],
-    [SETTLEMENT, TRAMPOLINE, admin]
+    ["address", "address", "address", "address"],
+    [SETTLEMENT, TRAMPOLINE, admin, rebalanceModule]
   );
   await fs.writeFile(
     new URL("constructor-arguments.txt", dir),
@@ -138,7 +152,7 @@ async function main() {
   console.log(JSON.stringify(summary, null, 2));
   if (!process.argv.includes("--broadcast")) {
     console.log(
-      `Dry-run only. Verification input and unsigned transaction: .local/${network}-factory-verification-v2/`
+      `Dry-run only. Verification input and unsigned transaction: .local/${network}-factory-verification-v3/`
     );
   } else {
     if (!wallet) throw Error("--broadcast requires DEPLOYER_PRIVATE_KEY");
@@ -175,7 +189,7 @@ async function main() {
       artifact.abi,
       provider
     );
-    if (!(await deployed.POOL_SETTINGS_VERSION()).eq(2))
+    if (!(await deployed.POOL_SETTINGS_VERSION()).eq(3))
       throw Error("Unexpected factory version");
     if (
       (await publicClient.getTransaction({ hash: sent.hash })).input !== tx.data
@@ -185,6 +199,7 @@ async function main() {
       chainId,
       factory: receipt.contractAddress,
       admin,
+      rebalanceModule,
       transactionHash: sent.hash,
       block: Number(receipt.blockNumber),
     };
@@ -198,7 +213,7 @@ async function main() {
     );
     await fs.writeFile(
       new URL("README.txt", dir),
-      `Verify: ${profile.explorerUrl}/verifyContract?a=${report.factory}\nCompiler type: Solidity (Standard-Json-Input)\nCompiler: v${artifact.metadata.compiler.version}\nLicense: GNU GPLv3\nUpload BCoWFactory.standard-input.json\nContract: src/contracts/BCoWFactory.sol:BCoWFactory\nPaste constructor-arguments.txt without 0x.\nOptimizer: 500 runs; Cancun; viaIR disabled. Settings are embedded in the JSON.\nNo API key is required for browser verification.\nTransaction: ${profile.explorerUrl}/tx/${sent.hash}\n`
+      `Verify: ${profile.explorerUrl}/verifyContract?a=${report.factory}\nCompiler type: Solidity (Standard-Json-Input)\nCompiler: v${artifact.metadata.compiler.version}\nLicense: GNU GPLv3\nUpload BCoWFactory.standard-input.json\nContract: src/contracts/BCoWFactory.sol:BCoWFactory\nPaste constructor-arguments.txt without 0x.\nOptimizer: 1 run; Cancun; viaIR enabled. Settings are embedded in the JSON.\nNo API key is required for browser verification.\nTransaction: ${profile.explorerUrl}/tx/${sent.hash}\n`
     );
     console.log(JSON.stringify(report, null, 2));
   }

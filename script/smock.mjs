@@ -28,7 +28,17 @@ for (const unit of units) {
       content = "";
     for (const directive of unit.vImportDirectives)
       importsContent += await smock.renderNodeMock(directive);
-    for (const node of contract.children) {
+    const sharedState =
+      contract.name === "BPool"
+        ? units
+            .flatMap((source) => source.vContracts)
+            .find((item) => item.name === "BPoolState")
+        : null;
+    const nodes = [
+      ...(sharedState?.vStateVariables ?? []),
+      ...contract.children,
+    ];
+    for (const node of nodes) {
       if (smock.smockableNode(node))
         content += await smock.renderNodeMock(node);
     }

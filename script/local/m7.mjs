@@ -84,7 +84,8 @@ async function deployM7() {
   // deliberately does not configure a Balancer Vault or internal balances.
   const settlement = await deploy('GPv2Settlement', [authentication.address, ethers.constants.AddressZero]);
   const trampoline = await deploy('HooksTrampoline', [settlement.address]);
-  const factory = await deploy('BCoWFactory', [settlement.address, trampoline.address, manager.address]);
+  const rebalanceModule = await deploy('BCoWRebalanceModule', []);
+  const factory = await deploy('BCoWFactory', [settlement.address, trampoline.address, manager.address, rebalanceModule.address]);
   const helper = await deploy('BCoWHelper', [factory.address]);
   const created = await (await factory['newBPool(string,string)']('Magnificent Seven', 'M7')).wait();
   const poolAddress = created.events.find((event) => event.event === 'LOG_NEW_POOL').args.bPool;

@@ -6,7 +6,7 @@ The contract design is in [Curated Standing Orders for CoW AMM](curated-standing
 
 This changes the pool and factory ABI and requires new deployments. Existing deployed pools are unaffected.
 
-Deploy `BCoWFactory(settlement, hooksTrampoline, bdaoMsig)` with the chain's settlement-only HooksTrampoline. `script/Params.s.sol` selects the older trampoline on Gnosis and the current trampoline on Ethereum, Arbitrum, Base and Sepolia. A factory creator can call:
+Deploy `BCoWRebalanceModule` first, then `BCoWFactory(settlement, hooksTrampoline, bdaoMsig, rebalanceModule)` with the chain's settlement-only HooksTrampoline. `script/Params.s.sol` selects the older trampoline on Gnosis and the current trampoline on Ethereum, Arbitrum, Base and Sepolia. A factory creator can call:
 
 ```solidity
 factory.newBPool(name, symbol, curator, orderDuration, curatorFeeBps);
@@ -24,7 +24,7 @@ Pool math is unchanged. Public swap fees are now chosen at deployment and cannot
 2. Compute `h0` as the CoW EIP-712 order digest with `appData = bytes32(0)`.
 3. Build the exact canonical document with `buildAppData(pool, h0, buyAmount)` in `script/local/curated-order.mjs`, or read `pool.appData(h0, buyAmount)`. The JSON uses schema `1.6.0`, lowercase hex, fixed key order and no whitespace.
 4. Set `order.appData = keccak256(fullAppData)` and compute the final CoW order hash.
-5. Sign `CuratedOrder(bytes32 orderHash,uint256 epoch)` using the EIP-712 domain `{ name: "Bleu CoW AMM", version: "1", chainId, verifyingContract: pool }`. `epoch` must be at least `pool.minEpoch()`. `pool.curatorDigest(orderHash, epoch)` exposes the digest for independent verification. The curator is an ECDSA signer; contract-wallet curator signatures are not supported.
+5. Sign `CuratedOrder(bytes32 orderHash,uint256 epoch,uint256 configuration)` using the EIP-712 domain `{ name: "Bleu CoW AMM", version: "1", chainId, verifyingContract: pool }`. `epoch` must be at least `pool.minEpoch()` and `configuration` must equal `pool.configuration()`. `pool.curatorDigest(orderHash, epoch)` exposes the digest for independent verification. The curator is an ECDSA signer; contract-wallet curator signatures are not supported.
 6. The ERC-1271 payload is `abi.encode(order, epoch, curatorSig)`. Post it with `from = pool` and `signingScheme = "eip1271"`, supplying the full appData document. Settlement trade signatures additionally prefix the pool's 20-byte address; the order-book signature field does not.
 
 `signCuratedOrder` in the same module performs these steps and produces the trampoline interactions for local testing. It signs off-chain; it submits no curator transaction.
@@ -66,7 +66,6 @@ Validation on November 25, 2026 (Foundry 1.4.4, solc 0.8.25, default optimizer s
 
 A live order-book HTTP acceptance test and production deployment remain outside this local validation. No live pool or order was created.
 
+## Portfolio rebalancing
 
-## Pairwise weight rebalancing
-
-New pools can opt into a reviewed pricing policy before finalization. Rebalancing uses separate canonical `startRebalance` / `endRebalance` hooks and no curve-surplus fee. Ordinary trading pauses until target reserves are reached; proportional joins/exits remain available between transactions. See [pairwise rebalancing](pairwise-weight-rebalance.md) for signing, target scaling, expiry recovery, policy defaults and CLI commands. Ordinary signatures for this version include the current configuration revision; use the updated shared signing helper. Older deployed pools retain their legacy signing type and fixed weights.
+The new pool supports pairwise weight changes, token addition, and complete removal through one trade per proposal. It uses the pool's fixed reference price for existing pairs and a curator-specified initial price for new tokens. There are no price-feed requirements or 30-point movement cap. Optional immutable token rules constrain membership and allocation; positive minima make tokens mandatory. See [the implementation design and operator commands](token-membership-rebalance-design.md).

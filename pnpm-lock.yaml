@@ -93,6 +93,9 @@ importers:
       playwright:
         specifier: 1.65.1
         version: 1.65.1
+      solc:
+        specifier: 0.8.25
+        version: 0.8.25
       solhint-community:
         specifier: 4.0.0
         version: 4.0.0(typescript@7.0.2)

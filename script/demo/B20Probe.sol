@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 // Test-only assertion harness; never deployed.
 /* solhint-disable custom-errors, one-contract-per-file */
 
@@ -55,7 +57,8 @@ contract B20Probe {
     require(tokens.length == 7 && sources.length == 7, 'seven assets');
     vaultRelayer = new GPv2VaultRelayer(IVault(address(0)));
     trampoline = new HooksTrampoline(address(this));
-    BCoWFactory factory = new BCoWFactory(address(this), address(trampoline), address(this));
+    BCoWFactory factory =
+      new BCoWFactory(address(this), address(trampoline), address(this), address(new BCoWRebalanceModule()));
     pool = BCoWPool(address(factory.createPool(bytes32(uint256(1)), 'Native test', 'TEST', address(this), 180, 100)));
     uint256[7] memory weights = [uint256(8), 6, 6, 6, 6, 4, 4];
     for (uint256 i; i < 7; ++i) {

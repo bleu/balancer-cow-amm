@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from "react";
 import { getAddress, isAddress, zeroAddress } from "viem";
-import { decimal, liquidityAmounts, units } from "../../lib/shared.mjs";
+import {
+  decimal,
+  liquidityAmounts,
+  units,
+  initialPriceRatio,
+} from "../../lib/shared.mjs";
 import { api, errorText } from "../lib/api";
 import { customPortfolio } from "../../lib/portfolio.mjs";
 import { savePool } from "../lib/catalog";
@@ -611,10 +616,11 @@ export function LiquidityForm({
       if (!deposit && shares > BigInt(s.walletShares))
         throw Error("Insufficient LP shares");
       const amounts = liquidityAmounts(
-        s.tokens.map((t) => BigInt(t.balance)),
+        (s.liquidityTokens ?? s.tokens).map((t) => BigInt(t.balance)),
         shares,
         BigInt(s.supply),
-        s.rebalance ? (deposit ? "up" : "down") : "nearest"
+        s.rebalance ? (deposit ? "up" : "down") : "nearest",
+        Boolean(s.rebalance && s.rebalanceVersion && s.rebalanceVersion >= 2)
       );
       const bounds = amounts.map((a) =>
         deposit
@@ -623,7 +629,9 @@ export function LiquidityForm({
       );
       if (
         deposit &&
-        s.tokens.some((t, i) => BigInt(t.walletBalance ?? "0") < bounds[i])
+        (s.liquidityTokens ?? s.tokens).some(
+          (t, i) => BigInt(t.walletBalance ?? "0") < bounds[i]
+        )
       )
         throw Error(
           "Your wallet needs all required token amounts, including the configured movement buffer"
@@ -655,8 +663,8 @@ export function LiquidityForm({
       throw Error("Wallet account changed. Refresh the preview.");
     const { snapshot: s, bounds, shares } = preview;
     if (deposit)
-      for (let i = 0; i < s.tokens.length; i++) {
-        const t = s.tokens[i];
+      for (let i = 0; i < (s.liquidityTokens ?? s.tokens).length; i++) {
+        const t = (s.liquidityTokens ?? s.tokens)[i];
         if (
           (await w.publicClient.readContract({
             address: t.address,
@@ -677,8 +685,16 @@ export function LiquidityForm({
     await w.send(
       s.address,
       poolAbi,
-      deposit ? "joinPool" : "exitPool",
-      [shares, bounds],
+      s.liquidityIdentity
+        ? deposit
+          ? "joinPoolWithIdentity"
+          : "exitPoolWithIdentity"
+        : deposit
+        ? "joinPool"
+        : "exitPool",
+      s.liquidityIdentity
+        ? [shares, bounds, s.liquidityIdentity]
+        : [shares, bounds],
       deposit
         ? "Deposit all portfolio assets"
         : "Withdraw all portfolio assets",
@@ -712,26 +728,28 @@ export function LiquidityForm({
         }}
       />
       <div id="liquidity-preview">
-        {preview?.snapshot.tokens.map((t, i) => (
-          <div
-            key={t.address}
-            className="flex justify-between gap-4 border-b border-line py-3 text-right text-sm"
-          >
-            <span className="text-left">
-              {t.symbol}
-              <small>
-                Wallet {decimal(t.walletBalance ?? "0", t.decimals, 5)}
-              </small>
-            </span>
-            <span>
-              {decimal(preview.amounts[i], t.decimals, 6)}
-              <small>
-                {deposit ? "Maximum" : "Minimum"}{" "}
-                {decimal(preview.bounds[i], t.decimals, 6)}
-              </small>
-            </span>
-          </div>
-        ))}
+        {(preview?.snapshot.liquidityTokens ?? preview?.snapshot.tokens)?.map(
+          (t, i) => (
+            <div
+              key={t.address}
+              className="flex justify-between gap-4 border-b border-line py-3 text-right text-sm"
+            >
+              <span className="text-left">
+                {t.symbol}
+                <small>
+                  Wallet {decimal(t.walletBalance ?? "0", t.decimals, 5)}
+                </small>
+              </span>
+              <span>
+                {decimal(preview.amounts[i], t.decimals, 6)}
+                <small>
+                  {deposit ? "Maximum" : "Minimum"}{" "}
+                  {decimal(preview.bounds[i], t.decimals, 6)}
+                </small>
+              </span>
+            </div>
+          )
+        )}
       </div>
       <button
         id="preview"
@@ -923,7 +941,9 @@ export function RebalanceRecoveryForm({
     <>
       <p className="note">
         {pool.rebalance
-          ? "Anyone can complete the rebalance once both reserve targets are met. Unfilled proposals also require fresh oracle validation."
+          ? (pool.rebalanceVersion ?? 0) >= 2
+            ? "Anyone can complete once reserve targets are met. Removal also requires a zero outgoing balance."
+            : "Anyone can complete once reserve targets and the deployed pool's oracle policy are satisfied."
           : "This rebalance is no longer pending."}{" "}
         Cancellation requires expiry and restoration of the original holdings
         per share.
@@ -932,7 +952,7 @@ export function RebalanceRecoveryForm({
         <ul className="my-4">
           {[pool.rebalance.sellToken, pool.rebalance.buyToken].map(
             (address, i) => {
-              const token = pool.tokens.find(
+              const token = (pool.liquidityTokens ?? pool.tokens).find(
                 (t) => t.address.toLowerCase() === address.toLowerCase()
               );
               return (
@@ -986,6 +1006,165 @@ export function RebalanceRecoveryForm({
         }
       >
         Cancel restored rebalance
+      </button>
+    </>
+  );
+}
+
+export function RebalanceProposalForm({
+  pool,
+  ensure,
+  complete,
+}: {
+  pool: PoolSnapshot;
+  ensure: () => Promise<PoolActions>;
+  complete: () => Promise<void>;
+}) {
+  const { busy, run, progress } = useTools();
+  const [kind, setKind] = useState("0");
+  const [sell, setSell] = useState<string>(pool.tokens[0]?.address ?? "");
+  const [buy, setBuy] = useState<string>(pool.tokens[1]?.address ?? "");
+  const [remaining, setRemaining] = useState("");
+  const [price, setPrice] = useState("");
+  async function submit() {
+    const w = await ensure();
+    if (w.account.toLowerCase() !== pool.curator.toLowerCase())
+      throw Error("Connect the current curator wallet");
+    if (
+      !isAddress(sell) ||
+      !isAddress(buy) ||
+      sell.toLowerCase() === buy.toLowerCase()
+    )
+      throw Error("Choose two different token addresses");
+    const outgoing = pool.tokens.find(
+      (t) => t.address.toLowerCase() === sell.toLowerCase()
+    );
+    if (!outgoing) throw Error("The outgoing token must be active");
+    const total = pool.tokens.reduce((sum, t) => sum + BigInt(t.denorm), 0n);
+    const bps = kind === "2" ? 0n : units(remaining, 2);
+    if (bps > 10000n || (kind !== "2" && bps < 200n))
+      throw Error("An active token needs at least 2% allocation");
+    const weight = (total * bps) / 10000n;
+    if (weight * 10000n !== total * bps)
+      throw Error("Allocation cannot be represented exactly");
+    let numerator = 0n,
+      denominator = 0n;
+    if (kind === "1") {
+      const decimals = await w.publicClient.readContract({
+        address: getAddress(buy),
+        abi: tokenAbi,
+        functionName: "decimals",
+      });
+      [numerator, denominator] = initialPriceRatio(
+        price,
+        outgoing.decimals,
+        Number(decimals)
+      );
+    }
+    const block = await w.publicClient.getBlock();
+    await w.send(
+      pool.address,
+      poolAbi,
+      "proposeRebalance",
+      [
+        {
+          kind: Number(kind),
+          sellToken: getAddress(sell),
+          buyToken: getAddress(buy),
+          sellWeightAfter: weight,
+          initialPriceNumerator: numerator,
+          initialPriceDenominator: denominator,
+          deadline: Number(block.timestamp) + 180,
+        },
+      ],
+      "Propose portfolio transition",
+      progress
+    );
+    await complete();
+  }
+  return (
+    <>
+      <p className="note">
+        The curator authorizes one pair trade. Existing tokens use the pool
+        reference price; a new token uses your initial price. Trading pauses
+        while the proposal is pending.
+      </p>
+      <label>Operation</label>
+      <select
+        value={kind}
+        onChange={(e) => {
+          setKind(e.target.value);
+          setBuy(e.target.value === "1" ? "" : pool.tokens[1]?.address ?? "");
+        }}
+      >
+        <option value="0">Change weights</option>
+        <option value="1" disabled={pool.tokens.length >= 8}>
+          Add a token
+        </option>
+        <option value="2" disabled={pool.tokens.length <= 2}>
+          Remove a token
+        </option>
+      </select>
+      <label>Sell token</label>
+      <select value={sell} onChange={(e) => setSell(e.target.value)}>
+        {pool.tokens.map((t) => (
+          <option key={t.address} value={t.address}>
+            {t.symbol}
+          </option>
+        ))}
+      </select>
+      <label>
+        {kind === "1" ? "New ERC-20 token address" : "Receive token"}
+      </label>
+      {kind === "1" ? (
+        <input value={buy} onChange={(e) => setBuy(e.target.value)} />
+      ) : (
+        <select value={buy} onChange={(e) => setBuy(e.target.value)}>
+          {pool.tokens.map((t) => (
+            <option key={t.address} value={t.address}>
+              {t.symbol}
+            </option>
+          ))}
+        </select>
+      )}
+      {kind !== "2" && (
+        <>
+          <label>Remaining allocation of sell token (%)</label>
+          <input
+            inputMode="decimal"
+            value={remaining}
+            onChange={(e) => setRemaining(e.target.value)}
+          />
+        </>
+      )}
+      {kind === "1" && (
+        <>
+          <label>Initial price (new tokens per sell token)</label>
+          <input
+            inputMode="decimal"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+        </>
+      )}
+      {kind === "2" && (
+        <p className="note">
+          Sell the entire outgoing balance. Its weight moves to the receiving
+          token. Tokens with a positive policy minimum cannot be removed.
+        </p>
+      )}
+      {pool.tokenPolicy && pool.tokenPolicy !== zeroAddress && (
+        <p className="note">
+          The immutable token policy enforces eligibility and minimum/maximum
+          allocations. Your proposal is checked before submission.
+        </p>
+      )}
+      <button
+        className="button primary mt-4 w-full"
+        disabled={busy || Boolean(pool.rebalance)}
+        onClick={() => run(submit)}
+      >
+        Propose transition
       </button>
     </>
   );

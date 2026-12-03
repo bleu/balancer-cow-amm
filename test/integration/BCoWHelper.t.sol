@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {BCoWRebalanceModule} from 'contracts/BCoWRebalanceModule.sol';
+
 import {Test} from 'forge-std/Test.sol';
 
 import {IERC20} from '@cowprotocol/interfaces/IERC20.sol';
@@ -61,7 +63,7 @@ contract BCoWHelperIntegrationTest is Test {
 
     vaultRelayer = address(settlement.vaultRelayer());
 
-    ammFactory = new BCoWFactory(address(settlement), address(0x1234), bdaoMsig);
+    ammFactory = new BCoWFactory(address(settlement), address(0x1234), bdaoMsig, address(new BCoWRebalanceModule()));
     helper = new BCoWHelper(address(ammFactory));
 
     deal(address(DAI), lp, type(uint256).max, false);

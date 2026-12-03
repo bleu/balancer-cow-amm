@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.0;
 
-import {BMath, BPool, BToken, IBPool, IERC20, SafeERC20} from '../../src/contracts/BPool.sol';
+import {BMath, BPool, BPoolState, IBPool, IERC20, SafeERC20} from '../../src/contracts/BPool.sol';
 import {Test} from 'forge-std/Test.sol';
 
 contract MockBPool is BPool, Test {
@@ -373,6 +373,67 @@ contract MockBPool is BPool, Test {
     uint256 amount
   ) public {
     vm.expectCall(address(this), abi.encodeWithSignature('_pushUnderlying(address,address,uint256)', token, to, amount));
+  }
+
+  function mock_call__liquidityTokens(
+    address[] memory _returnParam0
+  ) public {
+    vm.mockCall(address(this), abi.encodeWithSignature('_liquidityTokens()'), abi.encode(_returnParam0));
+  }
+
+  function _liquidityTokens() internal view override returns (address[] memory _returnParam0) {
+    (bool _success, bytes memory _data) = address(this).staticcall(abi.encodeWithSignature('_liquidityTokens()'));
+
+    if (_success) return abi.decode(_data, (address[]));
+    else return super._liquidityTokens();
+  }
+
+  function call__liquidityTokens() public returns (address[] memory _returnParam0) {
+    return _liquidityTokens();
+  }
+
+  function expectCall__liquidityTokens() public {
+    vm.expectCall(address(this), abi.encodeWithSignature('_liquidityTokens()'));
+  }
+
+  function mock_call__allowZeroLiquidity(
+    bool _returnParam0
+  ) public {
+    vm.mockCall(address(this), abi.encodeWithSignature('_allowZeroLiquidity()'), abi.encode(_returnParam0));
+  }
+
+  function _allowZeroLiquidity() internal view override returns (bool _returnParam0) {
+    (bool _success, bytes memory _data) = address(this).staticcall(abi.encodeWithSignature('_allowZeroLiquidity()'));
+
+    if (_success) return abi.decode(_data, (bool));
+    else return super._allowZeroLiquidity();
+  }
+
+  function call__allowZeroLiquidity() public returns (bool _returnParam0) {
+    return _allowZeroLiquidity();
+  }
+
+  function expectCall__allowZeroLiquidity() public {
+    vm.expectCall(address(this), abi.encodeWithSignature('_allowZeroLiquidity()'));
+  }
+
+  function mock_call__beforeLegacyLiquidity() public {
+    vm.mockCall(address(this), abi.encodeWithSignature('_beforeLegacyLiquidity()'), abi.encode());
+  }
+
+  function _beforeLegacyLiquidity() internal view override {
+    (bool _success, bytes memory _data) = address(this).staticcall(abi.encodeWithSignature('_beforeLegacyLiquidity()'));
+
+    if (_success) return abi.decode(_data, ());
+    else return super._beforeLegacyLiquidity();
+  }
+
+  function call__beforeLegacyLiquidity() public {
+    return _beforeLegacyLiquidity();
+  }
+
+  function expectCall__beforeLegacyLiquidity() public {
+    vm.expectCall(address(this), abi.encodeWithSignature('_beforeLegacyLiquidity()'));
   }
 
   function mock_call__beforeSwap() public {

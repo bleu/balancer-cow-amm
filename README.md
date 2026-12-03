@@ -43,7 +43,7 @@ pnpm test    # run the tests
 - Transaction-scoped reserve locks and the existing Balancer curve check protect liquidity.
 - Curator fees come from limit surplus and are held in a separate escrow for withdrawal.
 - Creator-controlled curator replacement and monotonic epoch revocation.
-- Optional pairwise weight rebalancing with independently priced reserve targets, proportional liquidity accounting and permissionless completion. See [the specification and operations](docs/pairwise-weight-rebalance.md).
+- Pairwise reweighting and token addition/removal with fixed reference prices, optional immutable allocation rules, proportional liquidity accounting and permissionless completion. No price feeds or 30-point movement cap. See [the implementation and operations](docs/token-membership-rebalance-design.md).
 
 See [the design](docs/curated-standing-orders.md) and [curator operations and migration](docs/curator-operations.md) for deployment settings, exact signing bytes, hook budgets and validation limits.
 

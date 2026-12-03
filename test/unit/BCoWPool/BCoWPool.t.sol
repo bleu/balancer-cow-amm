@@ -30,6 +30,7 @@ contract BCoWPool is BCoWPoolBase {
     );
     bCoWPool.set__finalized(true);
     bCoWPool.set__tokens(tokens);
+    bCoWPool.set__totalWeight(tokenWeight * tokens.length);
     bCoWPool.set__records(tokens[0], IBPool.Record({bound: true, index: 0, denorm: tokenWeight}));
     bCoWPool.set__records(tokens[1], IBPool.Record({bound: true, index: 1, denorm: tokenWeight}));
 
