@@ -1,5 +1,7 @@
 # Curated Standing Orders for CoW AMM
 
+Version note: this document describes ordinary trading. New pools optionally support [pairwise weight rebalancing](pairwise-weight-rebalance.md) through separate hooks and independent execution checks. Ordinary signatures in that version additionally bind the pool configuration revision; rebalance proposal/closure invalidates previous configurations. The non-goals below describe the original ordinary-order scope.
+
 Nov 25, 2026 · Jean Neiverth · [Claude Doc](https://claude.ai/artifact/Md9VdZ8YBNfXc5nz5boyxo)
 
 ## Summary

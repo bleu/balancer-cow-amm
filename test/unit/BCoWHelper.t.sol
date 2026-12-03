@@ -511,6 +511,9 @@ contract BCoWHelperTest is Test, BMath {
 
     // it should return a valid pool order
     // this call should not revert
+    // A legacy explicit quote may round down to zero at extreme reserve ratios.
+    // Such a quote is intentionally not an executable standing order.
+    if (expectedSellAmount == 0) vm.expectRevert(IBCoWPool.InvalidTradeDeltas.selector);
     pool.verify(order_);
   }
 

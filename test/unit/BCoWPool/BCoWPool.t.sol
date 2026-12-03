@@ -137,7 +137,7 @@ contract BCoWPool is BCoWPoolBase {
   function test_CommitRevertWhen_SenderIsNotSolutionSettler(
     address caller
   ) external {
-    vm.assume(caller != cowSolutionSettler);
+    vm.assume(caller != cowSolutionSettler && caller != bCoWPool.hooksTrampoline());
     vm.prank(caller);
     // it should revert
     vm.expectRevert(abi.encodeWithSelector(IBCoWPool.CommitOutsideOfSettlement.selector));

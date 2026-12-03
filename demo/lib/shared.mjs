@@ -77,6 +77,15 @@ export const FACTORY_ABI = [
   "function HOOKS_TRAMPOLINE() view returns(address)",
 ];
 export const POOL_ABI = [
+  "function configuration() view returns(uint256)",
+  "function rebalancePolicy() view returns(address)",
+  "function setRebalancePolicy(address)",
+  "function rebalance() view returns(uint256 id,uint256 revision,address sellToken,address buyToken,uint256 sellTarget,uint256 buyTarget,uint256 supply,uint256 sellWeight,uint256 buyWeight,uint32 deadline)",
+  "function rebalanceTargets() view returns(uint256 sellMinimum,uint256 buyMinimum)",
+  "function proposeRebalance(address,address,uint256[2],uint256,uint32)",
+  "function endRebalance()",
+  "function cancelRebalance()",
+  "function rebalanceAppData((address sellToken,address buyToken,address receiver,uint256 sellAmount,uint256 buyAmount,uint32 validTo,bytes32 appData,uint256 feeAmount,bytes32 kind,bool partiallyFillable,bytes32 sellTokenBalance,bytes32 buyTokenBalance),uint256,uint256,uint256,bytes) view returns(bytes)",
   "function solverOrdersEnabled() view returns(bool)",
   "function setSolverOrdersEnabled(bool)",
   "function name() view returns(string)",

@@ -908,3 +908,82 @@ export function SolverPolicyForm({
     </>
   );
 }
+
+export function RebalanceRecoveryForm({
+  pool,
+  ensure,
+  complete,
+}: Pick<Shared, "ensure" | "complete"> & { pool: PoolSnapshot }) {
+  const { busy, run, progress } = useTools();
+  const expired = Boolean(
+    pool.rebalance && pool.timestamp > pool.rebalance.deadline
+  );
+  return (
+    <>
+      <p className="note">
+        Anyone can complete the rebalance once both reserve targets are met.
+        Cancellation requires expiry and restoration of the original holdings
+        per share.
+      </p>
+      {pool.rebalance && (
+        <ul className="my-4">
+          {[pool.rebalance.sellToken, pool.rebalance.buyToken].map(
+            (address, i) => {
+              const token = pool.tokens.find(
+                (t) => t.address.toLowerCase() === address.toLowerCase()
+              );
+              return (
+                <li key={address}>
+                  Minimum {token?.symbol ?? "token"}:{" "}
+                  {token
+                    ? decimal(pool.rebalance!.targets[i], token.decimals, 8)
+                    : pool.rebalance!.targets[i]}
+                </li>
+              );
+            }
+          )}
+        </ul>
+      )}
+      <button
+        className="button primary mt-4"
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            const wallet = await ensure();
+            await wallet.send(
+              pool.address,
+              poolAbi,
+              "endRebalance",
+              [],
+              "Complete rebalance",
+              progress
+            );
+            await complete();
+          })
+        }
+      >
+        Complete rebalance
+      </button>
+      <button
+        className="button secondary mt-4 ml-3"
+        disabled={busy || !expired}
+        onClick={() =>
+          run(async () => {
+            const wallet = await ensure();
+            await wallet.send(
+              pool.address,
+              poolAbi,
+              "cancelRebalance",
+              [],
+              "Cancel restored rebalance",
+              progress
+            );
+            await complete();
+          })
+        }
+      >
+        Cancel restored rebalance
+      </button>
+    </>
+  );
+}

@@ -78,6 +78,14 @@ export interface PoolSnapshot {
   feeBps: number;
   swapFee: string;
   solverOrdersEnabled: boolean | null;
+  rebalance?: {
+    id: string;
+    revision: string;
+    sellToken: string;
+    buyToken: string;
+    deadline: number;
+    targets: string[];
+  } | null;
   maxFee: string;
   epoch: string;
   escrow: Address;

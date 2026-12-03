@@ -60,6 +60,9 @@ jobs:
         shell: bash
         run: pnpm test:unit
 
+      - name: Run pairwise rebalance settlement tests
+        run: pnpm test:rebalance
+
   integration-tests:
     name: Run Integration Tests
     runs-on: ubuntu-latest

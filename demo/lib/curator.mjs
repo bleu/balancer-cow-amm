@@ -75,6 +75,7 @@ export class Curator {
     );
   }
   async canSign(address, snapshot, priceSnapshot) {
+    if (snapshot.rebalance) throw Error("Pool has a pending weight rebalance");
     if (this.paused) throw Error("Posting paused");
     if (!this.eligible(address))
       throw Error("Pool not registered for curation");

@@ -16,9 +16,11 @@ https://defi.sucks
 
 */
 
-import {BCoWAppData} from './BCoWAppData.sol';
 import {BCoWConst} from './BCoWConst.sol';
 import {BCoWFeeEscrow} from './BCoWFeeEscrow.sol';
+import {BCoWOrderHash} from './BCoWOrderHash.sol';
+import {BCoWOrderVerifier} from './BCoWOrderVerifier.sol';
+import {BCoWRebalance} from './BCoWRebalance.sol';
 import {BPool} from './BPool.sol';
 import {GPv2Order} from '@cowprotocol/libraries/GPv2Order.sol';
 import {IERC1271} from '@openzeppelin/contracts/interfaces/IERC1271.sol';
@@ -39,8 +41,8 @@ import {ISettlement} from 'interfaces/ISettlement.sol';
  * @dev Inherits BPool contract functionalities, and can trade on CoW Swap Protocol.
  */
 // solhint-disable style-guide-casing
-contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 {
-  using GPv2Order for GPv2Order.Data;
+contract BCoWPool is IERC1271, IBCoWPool, BCoWRebalance, BCoWConst, EIP712 {
+  using BCoWOrderHash for GPv2Order.Data;
   using SafeERC20 for IERC20;
 
   /// @notice Immutable settings chosen by the creator at deployment.
@@ -86,13 +88,27 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
   uint256 public minEpoch;
 
   /// @notice EIP-712 struct type binding a CoW order digest to a revocable epoch.
-  bytes32 public constant CURATED_ORDER_TYPEHASH = keccak256('CuratedOrder(bytes32 orderHash,uint256 epoch)');
+  bytes32 private constant _CURATED_ORDER_TYPEHASH =
+    keccak256('CuratedOrder(bytes32 orderHash,uint256 epoch,uint256 configuration)');
   /// @notice Transient flag consumed before paying a fee.
   bytes32 private constant _PENDING_SLOT = keccak256('BCoWPool.pending');
   /// @notice Transient storage of the committed order limit.
   bytes32 private constant _LIMIT_SLOT = keccak256('BCoWPool.limit');
   /// @notice Base transient slot for indexed pre-trade token balances.
   bytes32 private constant _BALANCES_SLOT = keccak256('BCoWPool.balances');
+
+  /// @notice Immutable canonical appData and common order-shape helper.
+  BCoWOrderVerifier private immutable _ORDER_VERIFIER;
+
+  /// @notice Domain-separated authorization for a rebalance pre-hook.
+  bytes32 private constant _REBALANCE_ORDER_TYPEHASH =
+    keccak256('RebalanceOrder(bytes32 h0,uint256 proposalId,uint256 revision,uint256 epoch,uint256 configuration)');
+  /// @notice Transient full order hash of the authenticated rebalance attempt.
+  bytes32 private constant _REBALANCE_SLOT = keccak256('BCoWPool.rebalanceOrder');
+  /// @notice Last authorized order UID used to prevent replacement after a fill.
+  bytes private _rebalanceAttemptUid;
+  /// @notice Last authorized order validity; expired fill records may be cleared by settlement.
+  uint32 private _rebalanceAttemptValidTo;
 
   constructor(
     address cowSolutionSettler,
@@ -103,6 +119,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
     // solhint-disable-next-line no-unused-vars
     string memory symbol
   ) BPool(name, symbol) EIP712('Bleu CoW AMM', '1') {
+    _ORDER_VERIFIER = new BCoWOrderVerifier(address(this));
     if (hooksTrampoline_ == address(0) || settings.creator == address(0) || settings.curator == address(0)) {
       revert BPool_AddressZero();
     }
@@ -149,6 +166,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
     uint256 buyAmount
   ) external _viewlock_ _finalized_ {
     _onlyHookCaller();
+    if (rebalance.id != 0) revert RebalancePending();
     // Zero is the free mutex value and must never be accepted as a commitment.
     if (h0 == bytes32(0) || h0 == _MUTEX_TAKEN) revert OrderDoesNotMatchCommitmentHash();
     _setLock(h0);
@@ -167,7 +185,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
     bytes32 orderHash,
     uint256 epoch
   ) public view returns (bytes32) {
-    return _hashTypedDataV4(keccak256(abi.encode(CURATED_ORDER_TYPEHASH, orderHash, epoch)));
+    return _hashTypedDataV4(keccak256(abi.encode(_CURATED_ORDER_TYPEHASH, orderHash, epoch, configuration)));
   }
 
   /// @notice Replaces the curator and immediately invalidates the previous signer's orders.
@@ -179,6 +197,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
     if (newCurator == address(0)) revert BPool_AddressZero();
     emit CuratorChanged(curator, newCurator);
     curator = newCurator;
+    ++configuration;
   }
 
   /// @notice Invalidates every order signed with a smaller epoch.
@@ -206,6 +225,12 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
     if (_getLock() != h0 || _loadTransient(_PENDING_SLOT) == 0 || order.buyAmount != _loadTransient(_LIMIT_SLOT)) {
       revert OrderDoesNotMatchCommitmentHash();
     }
+    if (rebalance.id != 0) {
+      if (bytes32(_loadTransient(_REBALANCE_SLOT)) != orderHash) {
+        revert InvalidRebalance();
+      }
+      return IERC1271.isValidSignature.selector;
+    }
     if (appData_ != appDataHash(h0, order.buyAmount)) revert AppDataDoesNotMatch();
     if (order.hash(SOLUTION_SETTLER_DOMAIN_SEPARATOR) != orderHash) revert OrderDoesNotMatchMessageHash();
     if (epoch < minEpoch) revert InvalidEpoch();
@@ -224,6 +249,7 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
   /// @inheritdoc IBCoWPool
   function transferFee() external {
     _onlyHookCaller();
+    if (_loadTransient(_REBALANCE_SLOT) != 0) revert InvalidRebalance();
     if (_loadTransient(_PENDING_SLOT) == 0) revert NoPendingCommitment();
     _storeTransient(_PENDING_SLOT, 0);
     (address soldToken, address boughtToken, uint256 sold, uint256 received) = _tradeDeltas();
@@ -312,31 +338,8 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
   function verify(
     GPv2Order.Data memory order
   ) public view virtual {
-    if (order.partiallyFillable) revert PartialFillNotAllowed();
-    if (address(order.buyToken) == address(order.sellToken) || order.sellAmount == 0 || order.buyAmount == 0) {
-      revert InvalidTradeDeltas();
-    }
-    Record memory inRecord = _records[address(order.buyToken)];
-    Record memory outRecord = _records[address(order.sellToken)];
-
-    if (!inRecord.bound || !outRecord.bound) {
-      revert BPool_TokenNotBound();
-    }
-    if (order.receiver != GPv2Order.RECEIVER_SAME_AS_OWNER) {
-      revert BCoWPool_ReceiverIsNotBCoWPool();
-    }
-    if (order.validTo > block.timestamp + orderDuration) {
-      revert BCoWPool_OrderValidityTooLong();
-    }
-    if (order.feeAmount != 0) {
-      revert BCoWPool_FeeMustBeZero();
-    }
-    if (order.kind != GPv2Order.KIND_SELL) {
-      revert BCoWPool_InvalidOperation();
-    }
-    if (order.buyTokenBalance != GPv2Order.BALANCE_ERC20 || order.sellTokenBalance != GPv2Order.BALANCE_ERC20) {
-      revert BCoWPool_InvalidBalanceMarker();
-    }
+    if (rebalance.id != 0) revert RebalancePending();
+    _verifyOrderFields(order);
 
     uint256 buyTokenBalance = order.buyToken.balanceOf(address(this));
     if (order.buyAmount > bmul(buyTokenBalance, MAX_IN_RATIO)) {
@@ -345,16 +348,140 @@ contract BCoWPool is IERC1271, IBCoWPool, BPool, BCoWConst, BCoWAppData, EIP712 
 
     uint256 tokenAmountOut = calcOutGivenIn({
       tokenBalanceIn: buyTokenBalance,
-      tokenWeightIn: inRecord.denorm,
+      tokenWeightIn: _records[address(order.buyToken)].denorm,
       tokenBalanceOut: order.sellToken.balanceOf(address(this)),
-      tokenWeightOut: outRecord.denorm,
+      tokenWeightOut: _records[address(order.sellToken)].denorm,
       tokenAmountIn: order.buyAmount,
       swapFee: 0
     });
+    if (tokenAmountOut < order.sellAmount) revert BPool_TokenAmountOutBelowMinOut();
+  }
 
-    if (tokenAmountOut < order.sellAmount) {
-      revert BPool_TokenAmountOutBelowMinOut();
+  /// @notice Common shape checks plus pool-local token membership.
+  /// @param order Order to validate.
+  function _verifyOrderFields(
+    GPv2Order.Data memory order
+  ) private view {
+    _ORDER_VERIFIER.verifyOrderFields(
+      order, orderDuration, _records[address(order.buyToken)].bound && _records[address(order.sellToken)].bound
+    );
+  }
+
+  /// @notice Canonical ordinary order hook document.
+  /// @param h0 Order digest with zero appData.
+  /// @param buyAmount Order buy limit.
+  /// @return Canonical JSON bytes.
+  function appData(
+    bytes32 h0,
+    uint256 buyAmount
+  ) public view returns (bytes memory) {
+    return _ORDER_VERIFIER.appData(h0, buyAmount);
+  }
+
+  /// @notice Hash of the canonical ordinary hook document.
+  /// @param h0 Order digest with zero appData.
+  /// @param buyAmount Order buy limit.
+  /// @return appData hash.
+  function appDataHash(
+    bytes32 h0,
+    uint256 buyAmount
+  ) public view returns (bytes32) {
+    return _ORDER_VERIFIER.appDataHash(h0, buyAmount);
+  }
+
+  /// @notice Signs the zero-appData order plus its immutable proposal and liquidity revision.
+  /// @param h0 CoW order hash with zero appData.
+  /// @param proposalId Proposal identity.
+  /// @param revision Liquidity revision.
+  /// @param epoch Revocable curator signing epoch.
+  /// @return Typed authorization digest.
+  function rebalanceDigest(
+    bytes32 h0,
+    uint256 proposalId,
+    uint256 revision,
+    uint256 epoch
+  ) public view returns (bytes32) {
+    return
+      _hashTypedDataV4(keccak256(abi.encode(_REBALANCE_ORDER_TYPEHASH, h0, proposalId, revision, epoch, configuration)));
+  }
+
+  /// @notice Builds the canonical rebalance hook document, with zero-appData order calldata.
+  /// @param order Order whose appData must be zero.
+  /// @param proposalId Proposal identity.
+  /// @param revision Liquidity revision.
+  /// @param epoch Revocable curator signing epoch.
+  /// @param authorization Signature over rebalanceDigest.
+  /// @return Canonical UTF-8 appData.
+  function rebalanceAppData(
+    GPv2Order.Data memory order,
+    uint256 proposalId,
+    uint256 revision,
+    uint256 epoch,
+    bytes memory authorization
+  ) public view returns (bytes memory) {
+    return _ORDER_VERIFIER.rebalanceAppData(
+      abi.encodeCall(this.startRebalance, (order, proposalId, revision, epoch, authorization))
+    );
+  }
+
+  /// @notice Authenticates and constrains an exact rebalance order before persisting an attempt.
+  /// @param order Order with zero appData, avoiding a circular signature dependency.
+  /// @param proposalId Active proposal identity.
+  /// @param revision Current liquidity revision.
+  /// @param epoch Revocable curator signing epoch.
+  /// @param authorization Curator signature over the zero-appData order and proposal context.
+  function startRebalance(
+    GPv2Order.Data memory order,
+    uint256 proposalId,
+    uint256 revision,
+    uint256 epoch,
+    bytes memory authorization
+  ) external _viewlock_ {
+    _onlyHookCaller();
+    (bytes32 h0, bytes32 fullHash) = _ORDER_VERIFIER.prepareRebalance(order, proposalId, revision, epoch, authorization);
+    if (_rebalanceAttemptUid.length != 0) {
+      // After expiry a cleared fill record cannot establish that an order was unfilled.
+      if (block.timestamp >= _rebalanceAttemptValidTo || SOLUTION_SETTLER.filledAmount(_rebalanceAttemptUid) != 0) {
+        revert InvalidRebalance();
+      }
     }
+    _rebalanceAttemptUid = abi.encodePacked(fullHash, address(this), order.validTo);
+    _rebalanceAttemptValidTo = order.validTo;
+    _setLock(h0);
+    _storeTransient(_PENDING_SLOT, 1);
+    _storeTransient(_LIMIT_SLOT, order.buyAmount);
+    _storeTransient(_REBALANCE_SLOT, uint256(fullHash));
+  }
+
+  /// @inheritdoc BCoWRebalance
+  function _rebalanceCreator() internal view override returns (address) {
+    return creator;
+  }
+
+  /// @inheritdoc BCoWRebalance
+  function _rebalanceCurator() internal view override returns (address) {
+    return curator;
+  }
+
+  /// @inheritdoc BCoWRebalance
+  function _checkRebalanceCompletion(
+    uint256[2] memory originalBalances
+  ) internal view override {
+    _ORDER_VERIFIER.validateCompletion(_rebalanceAttemptUid, originalBalances);
+  }
+
+  /// @inheritdoc BCoWRebalance
+  function _resetRebalanceAttempt() internal override {
+    delete _rebalanceAttemptUid;
+    delete _rebalanceAttemptValidTo;
+  }
+
+  /// @inheritdoc BCoWRebalance
+  function _isRebalancePostContext(
+    bytes32 lock
+  ) internal view override returns (bool) {
+    return lock != _MUTEX_TAKEN && _loadTransient(_REBALANCE_SLOT) != 0
+      && (msg.sender == hooksTrampoline || msg.sender == address(SOLUTION_SETTLER));
   }
 
   /**

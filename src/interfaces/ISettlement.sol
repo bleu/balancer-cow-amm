@@ -25,6 +25,13 @@ interface ISettlement {
     GPv2Interaction.Data[][3] calldata interactions
   ) external;
 
+  /// @notice Filled amount for a complete CoW order UID.
+  /// @param orderUid Digest, owner and validity packed into 56 bytes.
+  /// @return Executed amount, or zero for an unfilled order.
+  function filledAmount(
+    bytes calldata orderUid
+  ) external view returns (uint256);
+
   /**
    * @return domainSeparator The domain separator for IERC1271 signature
    * @dev Immutable value, would not change on chain forks

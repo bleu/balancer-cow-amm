@@ -9,8 +9,10 @@ abstract contract BCoWAppData {
   /// @notice Last eight lowercase hex characters of this pool address.
   bytes8 private immutable _POOL_HEX_LO;
 
-  constructor() {
-    bytes20 a = bytes20(address(this));
+  constructor(
+    address pool
+  ) {
+    bytes20 a = bytes20(pool);
     _POOL_HEX_HI = _toHex16(bytes16(a));
     _POOL_HEX_LO = bytes8(_toHex16(bytes16(a << 128)));
   }

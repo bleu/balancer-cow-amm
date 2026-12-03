@@ -26,13 +26,20 @@ import {
   RecoverForm,
   CuratorForm,
   SolverPolicyForm,
+  RebalanceRecoveryForm,
 } from "./pool-dialogs";
 type Modal =
   | { kind: "create"; curator: Address }
   | { kind: "import" }
   | { kind: "initialize"; draft: Draft }
   | {
-      kind: "deposit" | "withdraw" | "recover" | "curator" | "solver";
+      kind:
+        | "deposit"
+        | "withdraw"
+        | "recover"
+        | "curator"
+        | "solver"
+        | "rebalance";
       pool: PoolSnapshot;
     };
 const assetTints = [
@@ -181,6 +188,15 @@ export function Demo({ config }: { config: DemoConfig }) {
       title = "Recover unfinalized seed assets";
       dialog = (
         <RecoverForm
+          pool={modal.pool}
+          ensure={wallet.ensure}
+          complete={complete}
+        />
+      );
+    } else if (modal.kind === "rebalance") {
+      title = "Complete weight rebalance";
+      dialog = (
+        <RebalanceRecoveryForm
           pool={modal.pool}
           ensure={wallet.ensure}
           complete={complete}
@@ -629,7 +645,14 @@ function Details({
         : "Disabled",
     ],
     ["Direct swap fee", (Number(pool.swapFee) / 1e16).toFixed(4) + "%"],
-    ["State", pool.finalized ? "Finalized" : "Initialization pending"],
+    [
+      "State",
+      pool.rebalance
+        ? "Weight rebalance pending"
+        : pool.finalized
+        ? "Finalized"
+        : "Initialization pending",
+    ],
   ];
   return (
     <section id="detail-view">
@@ -681,6 +704,21 @@ function Details({
           </button>
         </div>
       </div>
+      {pool.rebalance && (
+        <section className="panel my-5">
+          <h2>Weight rebalance pending</h2>
+          <p className="note my-3">
+            Trading is paused until the reserve targets are reached.
+            Proportional deposits and withdrawals remain available.
+          </p>
+          <button
+            className="button secondary"
+            onClick={() => open({ kind: "rebalance", pool })}
+          >
+            Complete or recover rebalance
+          </button>
+        </section>
+      )}
       <div className="stats-grid">
         <Stat
           label="Pool value"

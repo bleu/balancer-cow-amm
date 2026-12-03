@@ -375,6 +375,94 @@ contract MockBPool is BPool, Test {
     vm.expectCall(address(this), abi.encodeWithSignature('_pushUnderlying(address,address,uint256)', token, to, amount));
   }
 
+  function mock_call__beforeSwap() public {
+    vm.mockCall(address(this), abi.encodeWithSignature('_beforeSwap()'), abi.encode());
+  }
+
+  function _beforeSwap() internal view override {
+    (bool _success, bytes memory _data) = address(this).staticcall(abi.encodeWithSignature('_beforeSwap()'));
+
+    if (_success) return abi.decode(_data, ());
+    else return super._beforeSwap();
+  }
+
+  function call__beforeSwap() public {
+    return _beforeSwap();
+  }
+
+  function expectCall__beforeSwap() public {
+    vm.expectCall(address(this), abi.encodeWithSignature('_beforeSwap()'));
+  }
+
+  function mock_call__afterLiquidityChange() public {
+    vm.mockCall(address(this), abi.encodeWithSignature('_afterLiquidityChange()'), abi.encode());
+  }
+
+  function _afterLiquidityChange() internal override {
+    (bool _success, bytes memory _data) = address(this).call(abi.encodeWithSignature('_afterLiquidityChange()'));
+
+    if (_success) return abi.decode(_data, ());
+    else return super._afterLiquidityChange();
+  }
+
+  function call__afterLiquidityChange() public {
+    return _afterLiquidityChange();
+  }
+
+  function expectCall__afterLiquidityChange() public {
+    vm.expectCall(address(this), abi.encodeWithSignature('_afterLiquidityChange()'));
+  }
+
+  function mock_call__liquidityAmount(
+    uint256 balance,
+    uint256 shares,
+    uint256 supply,
+    bool joining,
+    uint256 _returnParam0
+  ) public {
+    vm.mockCall(
+      address(this),
+      abi.encodeWithSignature('_liquidityAmount(uint256,uint256,uint256,bool)', balance, shares, supply, joining),
+      abi.encode(_returnParam0)
+    );
+  }
+
+  function _liquidityAmount(
+    uint256 balance,
+    uint256 shares,
+    uint256 supply,
+    bool joining
+  ) internal view override returns (uint256 _returnParam0) {
+    (bool _success, bytes memory _data) = address(this)
+      .staticcall(
+        abi.encodeWithSignature('_liquidityAmount(uint256,uint256,uint256,bool)', balance, shares, supply, joining)
+      );
+
+    if (_success) return abi.decode(_data, (uint256));
+    else return super._liquidityAmount(balance, shares, supply, joining);
+  }
+
+  function call__liquidityAmount(
+    uint256 balance,
+    uint256 shares,
+    uint256 supply,
+    bool joining
+  ) public returns (uint256 _returnParam0) {
+    return _liquidityAmount(balance, shares, supply, joining);
+  }
+
+  function expectCall__liquidityAmount(
+    uint256 balance,
+    uint256 shares,
+    uint256 supply,
+    bool joining
+  ) public {
+    vm.expectCall(
+      address(this),
+      abi.encodeWithSignature('_liquidityAmount(uint256,uint256,uint256,bool)', balance, shares, supply, joining)
+    );
+  }
+
   function mock_call__afterFinalize() public {
     vm.mockCall(address(this), abi.encodeWithSignature('_afterFinalize()'), abi.encode());
   }
